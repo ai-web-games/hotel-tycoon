@@ -50,13 +50,67 @@ try {
   await page.goto(process.env.GAME_URL || new URL('../dist/Hotel-Tycoon.html', import.meta.url).href)
   await page.waitForSelector('#hint:visible')
   assert.equal(await page.locator('nav button').count(), 4)
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [360, 780],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const geometry = await page.evaluate(() => {
+      const queue = document.querySelector('#task')
+      const rect = (id) => document.querySelector(id).getBoundingClientRect()
+      const hotel = () => ['#scene', '#inn', '#desk', 'nav'].map((id) => rect(id).toJSON())
+      const busy = hotel()
+      const task = rect('#task')
+      const accessible = ['#bell', '#lounge', '#desk', '#bookingTap'].every((id) => {
+        const box = rect(id)
+        return !box.height || box.top + box.height / 2 < task.top
+      })
+      queue.hidden = true
+      const idle = hotel()
+      queue.hidden = false
+      return { busy, idle, accessible, aboveNav: task.bottom <= rect('nav').top }
+    })
+    assert.deepEqual(geometry.busy, geometry.idle)
+    assert.ok(geometry.accessible && geometry.aboveNav)
+    await snap('floating-' + width)
+  }
+  await page.locator('#task').click()
+  await page.waitForSelector('#sheet:visible')
+  assert.match(await page.locator('#title').innerText(), /คิวงาน/)
+  await tap('close')
   await tap('team', 'team:hire', 'team:offer:2', 'team:resumes:2:2')
   await snap('night-resumes')
   await tap('team:interview:0')
   await snap('night-interview')
   await tap('team:quick', 'team:negotiate', 'team:submit')
   await snap('night-offer')
-  await tap('team:sign', 'close', 'pause', 'slots', 'slot:1', 'import:1')
+  await tap('team:sign', 'close', 'team')
+  const staff = page.locator('[data-act^="team:person:"]:not([data-act="team:person:0"])').first()
+  const id = (await staff.getAttribute('data-act')).split(':')[2]
+  await staff.click()
+  await snap('employee-actions')
+  await tap('team:week:' + id)
+  await snap('shift-editor')
+  const rows = await page
+    .locator('[data-act^="team:pattern:"]')
+    .evaluateAll((buttons) => new Set(buttons.map((b) => b.offsetTop)).size)
+  assert.equal(rows, 1)
+  await tap('team:edit:' + id + ':0:1', 'team:change:' + id + ':0:1:0')
+  await snap('shift-today')
+  await tap('team:week:' + id)
+  assert.match(await page.locator('[data-act="team:edit:' + id + ':0:1"]').innerText(), /06:00–14:00/)
+  await tap('team:pattern:' + id + ':1')
+  await snap('shift-confirm')
+  await tap('team:applyShift:' + id + ':1')
+  assert.match(await page.locator('[data-act="team:edit:' + id + ':0:1"]').innerText(), /06:00–14:00/)
+  assert.match(await page.locator('#content').innerText(), /14:00–22:00/)
+  await page.reload()
+  await tap('team', 'team:person:' + id, 'team:week:' + id)
+  assert.match(await page.locator('[data-act="team:edit:' + id + ':0:1"]').innerText(), /06:00–14:00/)
+  assert.match(await page.locator('#content').innerText(), /14:00–22:00/)
+  await tap('close', 'pause', 'slots', 'slot:1', 'import:1')
   const g = M.createGame('รีสอร์ตทะเล')
   delete g.calendar
   g.time = 9 * 1440 + 60
@@ -67,13 +121,11 @@ try {
   g.actors[0].xy = [196, 461]
   g.rooms[0].dirt.fill(0)
   g.rooms[2].layout = X.preset(4, false)
-  await page
-    .locator('#file')
-    .setInputFiles({
-      name: 'legacy.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(pack(g))),
-    })
+  await page.locator('#file').setInputFiles({
+    name: 'legacy.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(pack(g))),
+  })
   await tap('install:1')
   await page.waitForSelector('#opening')
   await page.locator('#opening').fill('2026-12-21')

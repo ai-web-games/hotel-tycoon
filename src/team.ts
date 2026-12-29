@@ -1067,7 +1067,7 @@ export function teamScreen(g: Game, page: string): [string, string] {
       (hiringClosed ? '' : btn('hire', 'จ้างเพิ่ม', 'primary') + resume) +
       (legacy ? '<p>สัญญาเดิม · ยังไม่เปลี่ยนค่าแรงหรือตารางกะ</p>' +
         people.map(a => stat(employeeName(g, a), M.roles[a.role] + ' · ฿' + employeeWage(g, a))).join('') +
-        btn('contracts', 'เปรียบเทียบค่าแรงและปรับกะก่อนยืนยัน') :
+        btn('contracts', 'เปลี่ยนกะ · ตรวจสัญญาเดิมก่อน') :
         '<p>ยังไม่มีพนักงานประจำสาขานี้</p>' +
         (hiringClosed ? '' : btn('activate', 'เปิดใช้ตารางกะและนโยบายทีม', 'plain'))) +
       stat('ทักษะบริหารของเจ้าของ', readMember(g, g.actors[0]).xp[0] + ' XP')]
@@ -1138,6 +1138,9 @@ export function teamScreen(g: Game, page: string): [string, string] {
       return [
         name + ' · ' + M.roles[a.role],
         `<p><span class="badge">${p.leaving ? 'ขอลาออก' : p.stress > morale.stressedAbove ? 'เครียด' : p.happy >= morale.happyAt ? 'อารมณ์ดี' : 'กังวล'}</span> ${status(g, a)}</p>` +
+          (p.until
+            ? stat('กะชั่วคราว · จ่ายแล้ว', period(shift(p, d)))
+            : row('week:' + n, 'เปลี่ยนกะ', 'วันนี้ · ' + period(shift(p, d)))) +
           group(btn('talk:' + n, 'พูดคุย'), btn('work:' + n, 'สั่งงาน'), info) +
           back,
       ]
@@ -1177,7 +1180,7 @@ export function teamScreen(g: Game, page: string): [string, string] {
             ? '<p>ชั่วคราว · จ่ายแล้ว</p>'
             : `<p>${cause(a, p)} · ฿${p.wage}/${p.workdayPay ? 'วันทำงาน' : 'วัน'}</p>` +
               group(
-                btn('week:' + n, 'ตารางกะ'),
+                btn('week:' + n, 'เปลี่ยนกะ'),
                 btn('train:' + n, 'ฝึกทักษะ'),
                 btn('deal:' + n, 'เจรจา'),
               )) +
@@ -1203,16 +1206,35 @@ export function teamScreen(g: Game, page: string): [string, string] {
           back,
       ]
     }
-    if (tab === 'week')
+    if (tab === 'pattern' && !p.until && x && R.shiftNames[+x]) {
+      const workdays = p.weekly.filter((s) => s[1]).length
       return [
-        'กะของ' + name,
-        '<h3>ตารางประจำสัปดาห์</h3>' +
+        'ยืนยันเปลี่ยนกะ',
+        '<h3>' + name + ' · ' + M.roles[a.role] + '</h3>' +
+          stat('กะ' + R.shiftNames[+x], period(presets[+x])) +
+          stat('เริ่มใช้', date(g, d + 1)) +
+          stat('ตารางประจำ', workdays + ' วันต่อสัปดาห์') +
+          '<p>เปลี่ยนทุกวันทำงานตั้งแต่พรุ่งนี้ รวมเวลาพักตามกะใหม่ คงกะวันนี้ วันหยุด และวันที่จัดแยกไว้</p>' +
+          btn('applyShift:' + n + ':' + x, 'ยืนยันเปลี่ยนกะ', 'primary', !workdays) +
+          '<button class="plain" data-act="back">ยกเลิก</button>',
+      ]
+    }
+    if (tab === 'week' && !p.until)
+      return [
+        'เปลี่ยนกะ · ' + name,
+        row(`edit:${n}:${wd(d)}:${d}`, 'เฉพาะวันนี้ · ' + date(g, d), period(shift(p, d))) +
+          '<h3>ทุกวันทำงาน · เริ่มพรุ่งนี้</h3>' +
+          (p.weekly.some((s) => s[1])
+            ? group(...R.shiftNames.map((label, i) =>
+                btn('pattern:' + n + ':' + i, label + '<br><small>' + time(presets[i][0]) + '</small>')))
+            : '<p>เลือกวันทำงานจากตารางประจำสัปดาห์ก่อน</p>') +
+          '<h3>ตารางประจำสัปดาห์</h3>' +
           dayNames.map((day, i) => {
             const index = (i + dayNames.length - weekday(g, 1)) % dayNames.length
             return row(`edit:${n}:${index}:0`, day, period(p.weekly[index]))
           }).join('') +
           '<h3>เปลี่ยนเฉพาะวันที่เลือก</h3>' +
-          nextDays(g)
+          nextDays(g).slice(1)
             .map((day) =>
               row(
                 `edit:${n}:${wd(day)}:${day}`,
@@ -1225,7 +1247,7 @@ export function teamScreen(g: Game, page: string): [string, string] {
           btn('gaps:' + a.role, 'ตรวจเวรว่าง') +
           info,
       ]
-    if (tab === 'edit') {
+    if (tab === 'edit' && !p.until) {
       const z = +y ? shift(p, +y) : p.weekly[+x],
         prefix = `change:${n}:${x}:${y}:`
       return [
@@ -1235,7 +1257,8 @@ export function teamScreen(g: Game, page: string): [string, string] {
           ' · ' +
           period(z) +
           '</p>' +
-          group(...['เช้า', 'บ่าย', 'ดึก', 'หยุด'].map((l, i) => btn(prefix + i, l))) +
+          group(...[...R.shiftNames, 'หยุด'].map((l, i) =>
+            btn(prefix + i, l, z.every((v, k) => v === presets[i][k]) ? 'primary' : 'full'))) +
           (z[1]
             ? ['เริ่ม ' + time(z[0]), 'เลิก ' + time(z[0] + z[1])]
                 .map(
@@ -1511,6 +1534,17 @@ export function teamAction(g: Game, act: string): { page: string; error?: string
         p.trust = clip(p.trust + change)
         M.note(g, 'ความไว้วางใจ ' + (change > 0 ? '+' : '') + change)
       }
+    }
+    if (op === 'applyShift') {
+      if (p.until || p.departing || !x || !R.shiftNames[r] || !p.weekly.some((s) => s[1]))
+        return fail('ไม่สามารถเปลี่ยนกะประจำได้')
+      // Keep today's shift and pay unchanged. Only future workdays use the new template.
+      const today = M.day(g)
+      const current = p.weekly[wd(today)]
+      if (current[1] && current.some((item, i) => item !== presets[r][i]))
+        p.dates[today] ??= [...current]
+      p.weekly = p.weekly.map((s) => s[1] ? [...presets[r]] : s)
+      return { page: 'team:week:' + n }
     }
     if (p.until) return { page }
     if (op === 'change' && Number.isInteger(r) && r >= 0 && r < 7 && (!v || nextDays(g).includes(v))) {

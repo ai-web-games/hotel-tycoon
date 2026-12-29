@@ -327,3 +327,61 @@ test('tampered identity, interview and agreement data is rejected at save import
   g.team!.members[g.actors[1].id!].person!.last = '<i>'
   assert.throws(() => reload(g))
 })
+
+test('a permanent hire can change today or all future workdays without losing exceptions', () => {
+  const g = game()
+  scene(g, ...path, 'interview:1', 'quick', 'negotiate', 'submit', 'sign')
+  const a = g.actors[1]
+  const id = a.id!
+  const p = g.team!.members[id]
+  const wages = T.wagesDue(g)
+  const week = structuredClone(p.weekly)
+  const original = structuredClone(g.actors)
+  const person = click(g, 'person:' + id)
+  assert.match(person, /เปลี่ยนกะ/)
+  const table = click(g, 'week:' + id)
+  assert.match(table, /เฉพาะวันนี้/)
+  assert.match(table, /ทุกวันทำงาน/)
+  click(g, 'change:' + id + ':0:1:0')
+  assert.equal(T.onDuty(g, a), true)
+  assert.deepEqual(p.weekly, week)
+  click(g, 'change:' + id + ':2:3:2')
+  click(g, 'change:' + id + ':4:0:3')
+  const before = structuredClone(p)
+  const preview = scene(g, 'person:' + id, 'week:' + id, 'pattern:' + id + ':1')
+  assert.match(preview, /14:00–22:00/)
+  assert.match(preview, /ยืนยันเปลี่ยนกะ/)
+  assert.deepEqual(p, before)
+  click(g, 'applyShift:' + id + ':1')
+  const saved = reload(g)
+  const q = saved.team!.members[id]
+  assert.deepEqual(q.weekly, before.weekly.map(s => s[1] ? staff.presets[1] : staff.presets[3]))
+  assert.deepEqual(q.dates, before.dates)
+  assert.equal(T.wagesDue(saved), wages)
+  assert.deepEqual(saved.actors, original)
+  assert.equal(T.onDuty(saved, saved.actors[1]), true)
+  assert.equal(T.shiftCount(saved, 2, 2, 3), 1)
+  assert.ok(T.teamAction(saved, 'team:applyShift:' + id + ':9').error)
+})
+
+test('bulk shift keeps the current duty until tomorrow, other workers and agency assignments unchanged', () => {
+  const g = game()
+  g.actors.push(M.createActor(1), M.createActor(2))
+  click(g, 'activate')
+  click(g, 'agencyNow:2')
+  const temp = g.actors.at(-1)!.id!
+  const people = structuredClone(g.team!.members)
+  assert.doesNotMatch(click(g, 'person:' + temp), /เปลี่ยนกะ/)
+  assert.ok(T.teamAction(g, 'team:applyShift:' + temp + ':1').error)
+  click(g, 'applyShift:1:2')
+  const q = reload(g).team!.members
+  assert.deepEqual(q[temp], people[temp])
+  assert.deepEqual(q[2], people[2])
+  assert.deepEqual(q[1].dates[1], staff.presets[0])
+  assert.ok(q[1].weekly.every(s => s[0] === staff.presets[2][0]))
+  assert.equal(T.onDuty(g, g.actors[1]), true)
+  g.time = 1440
+  assert.equal(T.onDuty(g, g.actors[1]), false)
+  g.time += staff.presets[2][0]
+  assert.equal(T.onDuty(g, g.actors[1]), true)
+})

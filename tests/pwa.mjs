@@ -113,7 +113,14 @@ try {
     await monitor.goto(new URL('/observer.html', url).href)
     await monitor.waitForFunction(async (scope) => {
       const registration = await navigator.serviceWorker.getRegistration(scope)
-      return !registration?.waiting && registration?.active?.state === 'activated'
+      // Chrome can expose the old active registration briefly while promoting the waiting worker.
+      const keys = (await caches.keys()).filter((key) => key.startsWith('hotel-tycoon:' + scope + ':'))
+      return (
+        keys.length === 1 &&
+        keys[0].includes(':update-') &&
+        !registration?.waiting &&
+        registration?.active?.state === 'activated'
+      )
     }, url)
     await monitor.close()
   }

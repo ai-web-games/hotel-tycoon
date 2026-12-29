@@ -1256,6 +1256,13 @@ async function action(command: string) {
       void save()
       if (command === 'team:sign' || command.startsWith('team:site:')) return open(result.page)
       if (!result.page) return close()
+      if (command.startsWith('team:applyShift:')) {
+        if (stack.at(-1) === result.page) back()
+        else open(result.page)
+        toast('เปลี่ยนกะประจำแล้ว · เริ่มพรุ่งนี้')
+        return
+      }
+      if (dialog.startsWith('team:edit:') && stack.at(-1) === result.page) return back()
       return open(result.page, dialog !== result.page)
     }
     case 'inspect': {
