@@ -1,0 +1,70 @@
+{
+  "locations": [
+    {
+      "name": "ชายทะเล",
+      "high": [11, 12, 1, 2, 3],
+      "low": [5, 6, 7, 8, 9],
+      "festivals": [
+        { "name": "สงกรานต์", "from": 413, "to": 415 },
+        { "name": "ปีใหม่", "from": 1228, "to": 103 }
+      ]
+    },
+    {
+      "name": "ภูเขา",
+      "high": [10, 11, 12, 1],
+      "low": [3, 4, 5, 6],
+      "festivals": [
+        { "name": "เทศกาลดอกไม้", "from": 205, "to": 211 },
+        { "name": "ปีใหม่", "from": 1229, "to": 103 }
+      ]
+    },
+    {
+      "name": "ย่านธุรกิจ",
+      "high": [2, 3, 6, 7, 9],
+      "low": [4, 12, 1],
+      "festivals": [{ "name": "งานแสดงสินค้า", "from": 905, "to": 910 }]
+    }
+  ],
+  "seasons": {
+    "low": {
+      "name": "โลว์ซีซัน",
+      "demand": 0.75,
+      "budget": 0.9,
+      "rate": 0.85,
+      "extraNights": 0,
+      "advance": 0.7,
+      "foreign": 0.18
+    },
+    "normal": {
+      "name": "ฤดูปกติ",
+      "demand": 1,
+      "budget": 1,
+      "rate": 1,
+      "extraNights": 0,
+      "advance": 1,
+      "foreign": 0.35
+    },
+    "high": {
+      "name": "ไฮซีซัน",
+      "demand": 1.35,
+      "budget": 1.25,
+      "rate": 1.2,
+      "extraNights": 1,
+      "advance": 1.4,
+      "foreign": 0.57
+    },
+    "festival": {
+      "name": "เทศกาล",
+      "demand": 1.6,
+      "budget": 1.5,
+      "rate": 1.4,
+      "extraNights": 1,
+      "advance": 2,
+      "foreign": 0.45
+    }
+  },
+  "lateDiscounts": [0, 15, 30, 50],
+  "lateCheckoutHours": [10, 11, 12, 14],
+  "repeatChance": 0.16,
+  "maxSaveBytes": 32000000
+}

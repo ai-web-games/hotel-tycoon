@@ -1,0 +1,24 @@
+{
+  "name": "hotel-tycoon",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run check:data && tsc --noEmit && vite build --base ./ && node tools/offline.mjs && node tools/pwa.mjs",
+    "preview": "vite preview",
+    "test": "tsx --test tests/*.test.ts",
+    "test:pwa": "node tests/pwa.mjs",
+    "test:browser": "node --import tsx tests/browser.mjs && node --import tsx tests/expansion.mjs && node --import tsx tests/management.mjs",
+    "check:data": "node --import tsx -e \"import('./src/data.ts')\""
+  },
+  "dependencies": {
+    "@fontsource/noto-sans-thai": "^5.2.5"
+  },
+  "devDependencies": {
+    "playwright": "^1.55.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.2",
+    "vite": "^6.4.1"
+  }
+}

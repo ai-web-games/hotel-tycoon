@@ -1,0 +1,134 @@
+{
+  "furniture": [
+    {
+      "id": 0,
+      "name": "เตียงเดี่ยว",
+      "price": 350,
+      "seats": 1
+    },
+    {
+      "id": 1,
+      "name": "เตียงใหญ่",
+      "price": 750,
+      "seats": 2
+    },
+    {
+      "id": 2,
+      "name": "ตู้ไม้",
+      "price": 250,
+      "seats": 0
+    },
+    {
+      "id": 3,
+      "name": "โคมไฟ",
+      "price": 90,
+      "seats": 0
+    },
+    {
+      "id": 4,
+      "name": "โต๊ะเขียนงาน",
+      "price": 270,
+      "seats": 0
+    },
+    {
+      "id": 5,
+      "name": "กระถางต้นไม้",
+      "price": 80,
+      "seats": 0
+    },
+    {
+      "id": 6,
+      "name": "โซฟา",
+      "price": 380,
+      "seats": 0
+    },
+    {
+      "id": 7,
+      "name": "เครื่องซักผ้า",
+      "price": 950,
+      "seats": 0
+    },
+    {
+      "id": 8,
+      "name": "ทีวี",
+      "price": 540,
+      "seats": 0
+    }
+  ],
+  "rooms": [
+    {
+      "id": 0,
+      "name": "มาตรฐาน",
+      "minCondition": 50,
+      "furniture": [1, 3, 5]
+    },
+    {
+      "id": 1,
+      "name": "ดีลักซ์",
+      "minCondition": 80,
+      "furniture": [1, 4, 3, 8, 5]
+    },
+    {
+      "id": 2,
+      "name": "ครอบครัว",
+      "minCondition": 70,
+      "furniture": [1, 0, 3, 2, 5]
+    },
+    {
+      "id": 3,
+      "name": "ห้องเจ้าของ",
+      "minCondition": 50,
+      "furniture": [1, 2, 5]
+    },
+    {
+      "id": 4,
+      "name": "ห้องซักรีด",
+      "minCondition": 45,
+      "furniture": [7, 2]
+    },
+    {
+      "id": 5,
+      "name": "ห้องพักทีม",
+      "minCondition": 45,
+      "furniture": [6, 3, 5]
+    },
+    {
+      "id": 6,
+      "name": "พื้นที่ว่าง",
+      "minCondition": 0,
+      "furniture": []
+    }
+  ],
+  "chores": ["เก็บขยะ", "เปลี่ยนผ้า", "ล้างห้องน้ำ", "ถูพื้น", "เติมของใช้"],
+  "starterRooms": [
+    {
+      "no": 201,
+      "rate": 800,
+      "upgrade": "ที่นอนยางพารา"
+    },
+    {
+      "no": 301,
+      "rate": 650,
+      "upgrade": "ชุดเครื่องนอนผ้าฝ้าย"
+    },
+    {
+      "no": 302,
+      "rate": 650,
+      "upgrade": "โคมไฟอ่านหนังสือ"
+    }
+  ],
+  "starterFurniture": [
+    {
+      "kind": 1,
+      "pos": 5
+    },
+    {
+      "kind": 5,
+      "pos": 11
+    }
+  ],
+  "layoutPositions": {
+    "half": [5, 7, 0, 2, 11],
+    "whole": [7, 9, 0, 2, 17]
+  }
+}

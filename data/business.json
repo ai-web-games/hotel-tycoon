@@ -1,0 +1,52 @@
+{
+  "facilities": [
+    {
+      "type": 4,
+      "name": "ห้องซักรีด",
+      "cost": 2100,
+      "upgrade": 1100,
+      "benefit": "เครื่องซักเร็ว · ลดเวลาซัก"
+    },
+    {
+      "type": 5,
+      "name": "ห้องพักพนักงาน",
+      "cost": 1650,
+      "upgrade": 850,
+      "benefit": "ชุดพักผ่อน · ฟื้นพลังเร็วขึ้น"
+    },
+    {
+      "type": 3,
+      "name": "ห้องพักเจ้าของ",
+      "cost": 1800,
+      "upgrade": 950,
+      "benefit": "เตียงพรีเมียม · ฟื้นพลังเร็วขึ้น"
+    }
+  ],
+  "washFactor": 0.65,
+  "breakBoost": 0.15,
+  "valuation": {
+    "building": 2000,
+    "floor": 900,
+    "furnished": 1050,
+    "wide": 500,
+    "profitDays": 14,
+    "profitFactor": 3,
+    "occupiedBonus": 900,
+    "starValue": 120,
+    "repeatValue": 65,
+    "depreciation": 0.65,
+    "supplyValue": 15
+  },
+  "compensationPerNight": 0.5,
+  "moveAcceptance": 0.75,
+  "reputationLoss": 2,
+  "maintenancePerFloor": 45,
+  "leaveOffers": [40, 60, 80, 100],
+  "minimumLeave": 60,
+  "severanceDays": 2,
+  "officeShiftMinutes": 480,
+  "officeShiftPay": 650,
+  "loanInterest": 0.1,
+  "repayDays": 10,
+  "reopenReserve": 1500
+}

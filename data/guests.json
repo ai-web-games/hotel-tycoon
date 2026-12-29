@@ -1,0 +1,139 @@
+{
+  "names": [
+    {
+      "id": 0,
+      "name": "นนท์"
+    },
+    {
+      "id": 1,
+      "name": "ฝน"
+    },
+    {
+      "id": 2,
+      "name": "เมย์"
+    },
+    {
+      "id": 3,
+      "name": "อาร์ม"
+    },
+    {
+      "id": 4,
+      "name": "ต้น"
+    },
+    {
+      "id": 5,
+      "name": "แก้ว"
+    },
+    {
+      "id": 6,
+      "name": "พลอย"
+    },
+    {
+      "id": 7,
+      "name": "ภพ"
+    },
+    {
+      "id": 8,
+      "name": "เอม"
+    },
+    {
+      "id": 9,
+      "name": "เต้"
+    },
+    {
+      "id": 10,
+      "name": "ป่าน"
+    },
+    {
+      "id": 11,
+      "name": "มีน"
+    }
+  ],
+  "personalities": [
+    {
+      "id": 0,
+      "name": "ชอบต่อรอง",
+      "patience": 240,
+      "flexible": true
+    },
+    {
+      "id": 1,
+      "name": "ชอบเปรียบเทียบ",
+      "patience": 240,
+      "flexible": true
+    },
+    {
+      "id": 2,
+      "name": "กำลังรีบ",
+      "patience": 210,
+      "flexible": false
+    },
+    {
+      "id": 3,
+      "name": "เน้นความคุ้มค่า",
+      "patience": 240,
+      "flexible": false
+    }
+  ],
+  "destinations": ["เดินเล่นริมทะเล", "เที่ยวตลาด", "แวะร้านกาแฟ", "ไปท่าเรือ"],
+  "bedtimes": [960, 1000, 930, 960, 945],
+  "wakeTimes": [60, 50, 80, 70, 40],
+  "maxRescheduleDays": 3,
+  "confirmedWait": 300,
+  "requestTimeout": 540,
+  "walkInTimeout": 240,
+  "baseBudget": 750,
+  "budgetStep": 100,
+  "budgetLevels": 7,
+  "first": {
+    "face": 0,
+    "kind": 2,
+    "budget": 1000,
+    "nights": 1
+  },
+  "partyWeights": [4, 3, 3],
+  "stayWeights": [3, 1],
+  "arrivals": {
+    "walkInLimit": 3,
+    "onlineLimit": 2,
+    "walkInInterval": 222,
+    "walkInVariation": 65,
+    "walkInCutoff": 960,
+    "nextDayFirst": 40,
+    "nightRetry": 15,
+    "nightFirst": 80,
+    "branchFirst": 70,
+    "onlineFirst": 5,
+    "onlineInterval": 460,
+    "maxAdvanceDays": 2,
+    "defaultCheckIn": 450,
+    "firstSlot": 360,
+    "slotCount": 15,
+    "slotMinutes": 30,
+    "readyWaitMin": 60,
+    "readyWaitMax": 100,
+    "reofferWait": 220
+  },
+  "outing": {
+    "firstDeparture": 210,
+    "departureStep": 72,
+    "afterCheckIn": 80,
+    "lastDeparture": 630,
+    "latestReturn": 880,
+    "visitMinutes": 150,
+    "visitStep": 24,
+    "couplePlans": [[0, 1], [0], [0, 1], [1]],
+    "familyPlans": [[0, 1, 2], [0], [1, 2], [0, 2], [1], [0, 1, 2]]
+  },
+  "routine": {
+    "transitionMinutes": 15,
+    "windowMinutes": 4,
+    "walkMinutes": 10,
+    "returnMinutes": 12,
+    "activityMinutes": 26,
+    "paceLevels": 5,
+    "paceStep": 4,
+    "adults": ["photo", "tea", "read", "stretch", "phone", "window"],
+    "children": ["play", "read", "stretch", "play", "photo", "window"]
+  }
+}

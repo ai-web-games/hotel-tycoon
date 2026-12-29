@@ -1,0 +1,205 @@
+{
+  "roles": [
+    {
+      "id": 0,
+      "name": "เจ้าของ",
+      "daily": 0,
+      "hourly": 0,
+      "legacyWage": 0,
+      "legacyHire": 0
+    },
+    {
+      "id": 1,
+      "name": "แม่บ้าน",
+      "daily": 400,
+      "hourly": 80,
+      "legacyWage": 260,
+      "legacyHire": 2400
+    },
+    {
+      "id": 2,
+      "name": "พนักงานต้อนรับ",
+      "daily": 500,
+      "hourly": 100,
+      "legacyWage": 300,
+      "legacyHire": 2550
+    },
+    {
+      "id": 3,
+      "name": "ช่างซ่อม",
+      "daily": 600,
+      "hourly": 150
+    },
+    {
+      "id": 4,
+      "name": "พนักงานซักรีด",
+      "daily": 400,
+      "hourly": 80
+    }
+  ],
+  "names": [
+    "เจ้าของ",
+    "นิด",
+    "พลอย",
+    "ก้อง",
+    "น้ำ",
+    "น้อย",
+    "ปาล์ม",
+    "ดา",
+    "เอิร์ธ",
+    "น้อยหน่า",
+    "ยศ",
+    "อ้อย",
+    "ไผ่"
+  ],
+  "traits": ["มีน้ำใจ", "ชอบความท้าทาย", "ละเอียดรอบคอบ"],
+  "needs": ["อยากลดงานช่วย", "อยากก้าวหน้า", "ให้ความสำคัญกับรายได้"],
+  "skills": ["บริหาร", "ทำความสะอาด", "ต้อนรับ", "ซ่อม", "ซักรีด"],
+  "specialties": ["ยังไม่เลือก", "มือไว", "อึดทน"],
+  "presets": [
+    [0, 480, 240],
+    [480, 480, 240],
+    [960, 480, 240],
+    [0, 0, -1]
+  ],
+  "dayNames": ["จันทร์", "อังคาร", "พุธ", "พฤหัสฯ", "ศุกร์", "เสาร์", "อาทิตย์"],
+  "hiring": {
+    "foreignChance": 0.25,
+    "friendsChance": 0.22,
+    "profiles": [
+      { "experience": 1, "daysOff": [5], "alternate": 1, "discount": 25 },
+      { "experience": 0, "daysOff": [], "alternate": 2, "discount": 25 },
+      { "experience": 2, "daysOff": [0, 6], "alternate": 0, "discount": 0 }
+    ],
+    "agencyMinutes": 120,
+    "questions": [
+      {
+        "label": "ทำงานวันเสาร์ได้ไหม",
+        "answers": [
+          "ถ้าเพื่อนต้องเปลี่ยนเวร บอกล่วงหน้าได้เลย",
+          "ชอบช่วงที่แขกเยอะ ได้ลองแก้ปัญหาใหม่ ๆ",
+          "ขอเช็กตารางก่อนรับเวรเสริมทุกครั้ง"
+        ]
+      },
+      {
+        "label": "ถ้างานยังไม่เสร็จตอนเปลี่ยนกะจะทำอย่างไร",
+        "answers": [
+          "จะอยู่ช่วยเพื่อนรับช่วงให้เรียบร้อยก่อนกลับ",
+          "จะจัดลำดับงานด่วน แล้วลองหาวิธีให้เสร็จเร็วขึ้น",
+          "จะจดรายการที่ทำเสร็จแล้วและเรื่องที่ต้องติดตามให้กะถัดไป"
+        ]
+      },
+      {
+        "label": "ถ้าแขกไม่พอใจจะรับมืออย่างไร",
+        "answers": [
+          "จะรับฟังและถามว่าอยากให้เราช่วยอะไรเป็นอันดับแรก",
+          "จะลองเสนอหลายทางเลือกจนแขกเจอทางที่พอใจ",
+          "จะตรวจข้อมูลการจองและสิ่งที่เราตกลงกับแขกไว้ก่อน"
+        ]
+      }
+    ]
+  },
+  "defaults": {
+    "maxOT": 60,
+    "budget": 300,
+    "energy": 30,
+    "stress": 75,
+    "delay": 15,
+    "replace": 1,
+    "post": [false, false, true, false, false],
+    "helpMinutes": 120,
+    "trust": 65,
+    "happiness": 75
+  },
+  "controls": {
+    "maxOT": [0, 30, 60, 120, 180],
+    "budget": [0, 100, 200, 300, 500, 1000],
+    "energy": [0, 20, 30, 40, 50],
+    "stress": [50, 65, 75, 85, 100],
+    "delay": [0, 10, 15, 30, 60],
+    "replace": [0, 1, 2]
+  },
+  "shifts": {
+    "breakMinutes": 30,
+    "breakStep": 60,
+    "minShift": 15,
+    "adjustments": [-60, -15, 15, 60],
+    "helpStep": 30,
+    "maxHelpMinutes": 240,
+    "reliefMinutes": 120,
+    "otMultiplier": 1.5,
+    "scheduleDays": 7,
+    "advanceDays": 13
+  },
+  "pay": {
+    "minimum": 100,
+    "maximum": 5000,
+    "offerBelow": 25,
+    "offerAbove": 50,
+    "perLevel": 25,
+    "traitBonus": 25,
+    "promotion": 50,
+    "raise": 25,
+    "bonus": 250,
+    "steps": [-25, 25, 100],
+    "sofa": 500,
+    "tv": 400,
+    "course": 150
+  },
+  "growth": {
+    "maxLevel": 10,
+    "xpPerLevel": 5,
+    "specializeLevel": 1,
+    "trainingXP": 3,
+    "teachingXP": 1,
+    "workXP": 1,
+    "managementXP": 1,
+    "perLevel": 0.04,
+    "speedBonus": 0.18,
+    "leadBonus": 0.08,
+    "staminaFactor": 0.7
+  },
+  "wellbeing": {
+    "criticalEnergy": 8,
+    "criticalStress": 95,
+    "slowEnergy": 25,
+    "slowStress": 75,
+    "tiredFactor": 0.75,
+    "sofaRecovery": 1.45,
+    "breakRecovery": 1,
+    "offDutyRecovery": 0.65,
+    "tvRelief": 1.25,
+    "breakRelief": 0.9,
+    "offDutyRelief": 0.55,
+    "workFatigue": 0.15,
+    "idleFatigue": 0.065,
+    "otStress": 0.32,
+    "helpStress": 0.16,
+    "workStress": 0.09,
+    "idleStress": 0.03
+  },
+  "morale": {
+    "excessHelp": 60,
+    "excessOT": 45,
+    "excessStress": 75,
+    "lowPay": -6,
+    "fairPay": 3,
+    "dayOff": 1,
+    "noDayOff": -3,
+    "overload": 8,
+    "sensitiveOverload": 11,
+    "unhappyBelow": 30,
+    "riskDays": [3, 5, 7, 10],
+    "bonusTrust": 40,
+    "minTrust": 15,
+    "recoveryFloor": 45,
+    "agreementGain": 15,
+    "listen": 5,
+    "fairPraise": 7,
+    "otherPraise": 1,
+    "unfairWarning": -12,
+    "fairWarning": 2,
+    "stressedAbove": 70,
+    "happyAt": 60
+  }
+}

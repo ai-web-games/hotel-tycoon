@@ -1,0 +1,277 @@
+#floorNav {
+  position: absolute;
+  right: 1%;
+  top: 25%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #fff8dc;
+  border: 2px solid #965523;
+  border-radius: 20px;
+  color: var(--ink);
+  box-shadow: 0 3px #76341b55;
+  font-size: 13px;
+}
+#floorNav:empty {
+  display: none;
+}
+#floorNav button {
+  font-size: 22px;
+  width: 36px;
+  height: 42px;
+  font-weight: 800;
+}
+#scene.higher > :is(#bell, #desk, #bookingTap, #full, #lounge, #ownerRest, #hint) {
+  display: none;
+}
+#workerHits button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 8%;
+  height: 10%;
+  z-index: 3;
+}
+#branchStrip {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -35%);
+  font-size: 13px;
+  max-width: 87%;
+  border: 1px solid #ffd88c;
+  border-radius: 20px;
+  padding: 5px 12px;
+  background: #115452;
+  color: #fff9df;
+  box-shadow: 0 2px 0 #72352073;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  z-index: 4;
+}
+.quickManage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+#sheet .quickManage button {
+  font-weight: 700;
+  color: #0b5451;
+  background: #e2f3dd;
+  border-color: #bfdcc4;
+  padding: 8px 4px;
+  box-shadow: 0 2px #a8cdb8;
+}
+#sheet .quickManage button:nth-child(1) {
+  background: #155a52;
+  color: #fff3c6;
+  border-color: #0c554c;
+  box-shadow: 0 2px #143d36;
+}
+#sheet .setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 6px 0;
+}
+#sheet .setting input {
+  width: 38%;
+  text-align: end;
+  padding: 7px 10px;
+}
+#sheet .overwrite {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px;
+}
+#sheet .overwrite input {
+  min-height: 22px;
+  width: 22px;
+  height: 22px;
+  accent-color: #115850;
+}
+.estate {
+  background: linear-gradient(125deg, #154e4d, #137c69);
+  border-radius: 17px;
+  margin: 4px 0 12px;
+  padding: 8px 16px;
+  color: #fff4d4;
+}
+.estate .stat,
+.estate .stat b {
+  background: none;
+  color: inherit;
+  border-color: #ffffff2e;
+}
+.storey {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 75px;
+  background: #f3dfb7;
+  border: 1px solid #dab67a;
+  border-bottom: 4px solid #ad7542;
+  padding: 7px 9px;
+}
+.storey:first-of-type {
+  border-radius: 14px 14px 0 0;
+}
+.storey strong {
+  width: 26px;
+  font-size: 18px;
+  text-align: center;
+  color: #7a411b;
+}
+#sheet .storey button {
+  flex: 1 1 0;
+  display: grid;
+  align-items: center;
+  padding: 4px;
+  border-radius: 9px;
+  font-size: 16px;
+  box-shadow: 0 2px #b48255;
+}
+.storey small {
+  font-size: 12px;
+  font-weight: 500;
+}
+#sheet .vacancy {
+  border: 2px dashed #a07948;
+  background: #fff8e390;
+}
+#sheet .lot {
+  border: 1px solid #efce93;
+  background: linear-gradient(#fffef3, #ffe9bc);
+}
+#sheet.fullDesigner {
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  padding-top: env(safe-area-inset-top);
+}
+#sheet .roomGrid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 3px;
+  border: 7px solid #945333;
+  border-top: 9px solid #774631;
+  border-radius: 14px;
+  padding: 5px;
+  box-shadow: 0 3px 0 #633625;
+  margin: 9px 0 12px;
+  background: repeating-linear-gradient(100deg, #e6ae71, #e6ae71 5%, #efbb7a 5%, #efbb7a 9%);
+  touch-action: none;
+}
+#sheet .roomGrid button {
+  min-height: 0;
+  height: clamp(42px, min(7.3dvh, 15vw), 70px);
+  padding: 3px;
+  background: #ffe9b455;
+  border: 1px dashed #fff2b8;
+  border-radius: 7px;
+  box-shadow: none;
+  display: grid;
+  place-items: center;
+  color: #986841;
+  opacity: 1;
+}
+#sheet .catalog {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 0 11px;
+}
+#sheet .catalog button {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  touch-action: none;
+  border-radius: 12px;
+  font-size: 12px;
+}
+#sheet .catalog small {
+  font-size: 10px;
+  line-height: 1.35;
+}
+#sheet .catalog b {
+  color: #8b4e20;
+}
+#sheet .catalog svg {
+  height: clamp(27px, 4.4dvh, 40px);
+}
+#sheet .roomGrid svg {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+}
+#sheet button.picked {
+  background: #dfefcc;
+  outline: 3px solid #218478;
+  z-index: 1;
+}
+.fullDesigner #top {
+  padding-bottom: 0;
+}
+#sheet.fullDesigner h3 {
+  margin: 5px 0;
+}
+#sheet.fullDesigner .inline button {
+  font-size: 13px;
+  padding: 5px;
+}
+#sheet.fullDesigner .stat {
+  padding-block: 5px;
+}
+.dragArt {
+  position: fixed;
+  pointer-events: none;
+  transform: translate(-50%, -65%);
+  width: 68px;
+  height: 68px;
+  background: #fff4d6;
+  border: 2px solid #388569;
+  box-shadow: 0 5px 10px #583d2c66;
+  border-radius: 12px;
+  z-index: 200;
+}
+#sheet button[disabled] {
+  cursor: default;
+}
+#content {
+  overflow-wrap: anywhere;
+}
+#sheet .inline {
+  flex-wrap: wrap;
+}
+#sheet .inline > button {
+  min-width: 68px;
+}
+
+.freeBay {
+  left: 39%;
+  width: 24%;
+  height: 14%;
+  color: #7c492c;
+  border: 2px dashed #ac754eaa;
+  border-radius: 14px;
+  align-items: center;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 700;
+  background: #ffedc457;
+}
+.freeBay b {
+  font-size: 20px;
+}
+#scene.higher #inn {
+  clip-path: inset(0 0 4% 0);
+}
+#scene.higher:after {
+  bottom: 4%;
+}

@@ -1,0 +1,135 @@
+#game nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1cqw;
+}
+#game nav button {
+  font-size: 3.95cqw;
+  border-radius: 4cqw;
+}
+#game nav .icon {
+  width: 9cqw;
+  height: 9cqw;
+}
+#game .time {
+  gap: 1.4cqw;
+  min-width: 0;
+  padding: 0 1.4cqw;
+}
+#game #day {
+  font-size: 3.5cqw;
+  font-variant-numeric: tabular-nums;
+}
+#game .time b {
+  font-size: 4.65cqw;
+}
+#game .time .icon {
+  width: 6.6cqw;
+}
+#sheet .bookDay b {
+  font-size: clamp(10px, 3.05cqw, 14px);
+  letter-spacing: -0.3px;
+}
+#sheet .bookDay {
+  padding-inline: 0;
+  min-width: 0;
+}
+#sheet .bookingDays {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+#content,
+#sheet h2,
+.row span,
+.stat span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#sheet h2 {
+  line-height: 1.3;
+}
+#sheet .inline {
+  flex-wrap: wrap;
+}
+#sheet .inline button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#sheet .stat b {
+  flex-shrink: 0;
+  max-width: 60%;
+  text-align: right;
+}
+#sheet .control {
+  display: grid;
+  font-size: 14px;
+  font-weight: 700;
+  gap: 6px;
+  margin: 12px 0;
+}
+#sheet select,
+#opening {
+  font: inherit;
+  width: 100%;
+  background: #fffcf5;
+  color: #104846;
+  border: 1px solid #87b9a8;
+  border-radius: 14px;
+  padding: 11px;
+  min-height: 46px;
+}
+#sheet .branchHeader,
+.reportCard {
+  background: #d8f1e4;
+  padding: 6px 15px;
+  border-radius: 18px;
+  margin: 6px 0;
+}
+#sheet .branchHeader {
+  background: #095553;
+  color: #fff7df;
+}
+#sheet .branchHeader b {
+  color: #ffda73;
+}
+#officeView {
+  display: grid;
+  place-items: center;
+  padding: 6cqw;
+}
+#officeView > div {
+  width: 100%;
+  background: #fff7e2;
+  border: 4px double #135d56;
+  border-radius: 6cqw;
+  text-align: center;
+  padding: 6cqw;
+  box-shadow: var(--shadow);
+}
+#officeView .icon {
+  width: 18cqw;
+}
+#officeView h2 {
+  margin: 8px 0;
+}
+#officeView button {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  min-height: 46px;
+  margin-top: 10px;
+  padding: 10px;
+  background: #bdeccc;
+}
+#officeView .primary {
+  background: #ffcb42;
+}
+#officeView button:disabled {
+  opacity: 0.65;
+}
+body.office #game nav,
+body.office #task {
+  display: none;
+}
+#officeView[hidden] {
+  display: none;
+}

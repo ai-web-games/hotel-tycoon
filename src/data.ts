@@ -1,0 +1,502 @@
+// Vite bundles these same tables into the offline HTML. No fetch is required.
+import calendar from '../data/calendar.json'
+import business from '../data/business.json'
+import names from '../data/names.json'
+import rules from '../data/rules.json'
+import catalog from '../data/catalog.json'
+import guests from '../data/guests.json'
+import staff from '../data/staff.json'
+import economy from '../data/economy.json'
+import goalData from '../data/goals.json'
+
+function check(ok: unknown, label: string): asserts ok {
+  if (!ok) throw new Error('ตรวจข้อมูลเกมอีกครั้ง · ' + label)
+}
+const labelOK = (s: string) => typeof s === 'string' && !!s.trim() && !/[<>]/.test(s)
+const nonnegative = (n: number) => Number.isSafeInteger(n) && n >= 0
+export const positive = (n: number) => nonnegative(n) && n > 0
+function indexed<T extends { id: number; name: string }>(data: T[], minimum: number, label: string) {
+  const items = data.slice().sort((a, b) => a.id - b.id)
+  check(items.length >= minimum && items.every((v, i) => v.id === i && labelOK(v.name)), label)
+  return items
+}
+
+const tables = { catalog, guests, staff, economy, goalData, rules }
+
+// These are save-format safety bounds, not construction, hiring or occupancy policy.
+// The active caps can be lowered without dropping a floor or splitting up an existing stay.
+export const formatLimits = {
+  floors: 99,
+  guests: 8,
+  branches: 100,
+  staff: 99,
+  rate: 9999,
+  taskMinutes: 1440,
+  history: 1000,
+  speed: 64,
+}
+const inRange = (n: number, min: number, max: number) => Number.isSafeInteger(n) && n >= min && n <= max
+const ratio = (n: number) => Number.isFinite(n) && n > 0 && n <= 1
+function fields(obj: object, label: string, names: string, valid: (n: number) => boolean = positive) {
+  for (const key of names.split(' ')) check(valid((obj as Record<string, number>)?.[key]), label + '.' + key)
+}
+function validateSettings({ rules, economy: e, guests: g, staff: t }: typeof tables) {
+  const { limits: l, clock: c, start, showcase, owner, service, policies: p } = rules
+  check(inRange(l.maxFloors, 3, formatLimits.floors), 'rules.limits.maxFloors')
+  check(inRange(l.maxGuestsPerRoom, 1, formatLimits.guests), 'rules.limits.maxGuestsPerRoom')
+  check(inRange(l.maxBranches, 1, formatLimits.branches), 'rules.limits.maxBranches')
+  check(inRange(l.maxStaffPerBranch, 1, formatLimits.staff), 'rules.limits.maxStaffPerBranch')
+  check(inRange(l.maxCleanersPerRoom, 1, formatLimits.staff + 1), 'rules.limits.maxCleanersPerRoom')
+  fields(l, 'rules.limits', 'maxBudget maxReorder maxRestock maxLinenReserve')
+  check(
+    typeof start.autoHelp === 'boolean' &&
+      [p.autoBuy, p.autoWash, p.autoRepair].every((v) => typeof v === 'boolean'),
+    'rules · นโยบายอัตโนมัติ',
+  )
+  check(
+    p.reorder <= l.maxReorder &&
+      p.fill <= l.maxRestock &&
+      p.reserve <= l.maxLinenReserve &&
+      [p.branchBudget, p.purchasingBudget, p.repairBudget, p.laundryBudget].every((n) => n <= l.maxBudget),
+    'rules.policies · วงเงินและคลัง',
+  )
+  check(
+    inRange(service.linenPerRoom, 1, l.maxLinenReserve) && inRange(service.kitsPerRoom, 1, l.maxRestock),
+    'rules.service · จำนวนของที่ใช้ต่อห้อง',
+  )
+  check(inRange(l.saveSlots, 1, 30), 'rules.limits.saveSlots')
+  check(
+    inRange(c.dayStartHour, 0, 23) &&
+      inRange(c.minutesPerSecond, 1, 120) &&
+      positive(c.summaryDay) &&
+      positive(c.autosaveSeconds),
+    'rules.clock',
+  )
+  check(
+    c.speeds[0] === 1 &&
+      c.speeds.every((n, i) => inRange(n, 1, formatLimits.speed) && (!i || n > c.speeds[i - 1])),
+    'rules.clock.speeds',
+  )
+  check(
+    inRange(c.sunsetMinute, 0, 1439) &&
+      inRange(c.nightMinute, c.sunsetMinute, 1439) &&
+      inRange(c.checkoutMinute, 0, 1439),
+    'rules.clock · นาทีของวัน',
+  )
+  fields(start, 'rules.start', 'linen dirtyLinen kits nextWalk', nonnegative)
+  check(
+    labelOK(start.hotelName) &&
+      start.hotelName.length <= 24 &&
+      inRange(start.seed, 0, 4294967295) &&
+      inRange(start.energy, 0, 100) &&
+      inRange(start.cleaningProgress, 0, 100),
+    'rules.start',
+  )
+  fields(showcase, 'rules.showcase', 'nextWalk nextBooking rate')
+  check(
+    showcase.bedConditions.every((n) => inRange(n, 0, 100)) && inRange(showcase.rate, 1, formatLimits.rate),
+    'rules.showcase',
+  )
+  fields(rules.history, 'rules.history', 'ledger stays bookingUpdates events employee', (n) =>
+    inRange(n, 1, formatLimits.history),
+  )
+  fields(
+    rules.movement,
+    'rules.movement',
+    'staff guest guestWithBag contractor',
+    (n) => Number.isFinite(n) && n > 0,
+  )
+  fields(
+    owner,
+    'rules.owner',
+    'restMinutes deskRecovery counterSleep guestBed privateBed upgradedBed workFatigue slowBelow minEfficiency',
+    (n) => Number.isFinite(n) && n > 0,
+  )
+  check(
+    nonnegative(owner.restBuffer) &&
+      inRange(owner.restMinutes, 1, formatLimits.taskMinutes) &&
+      ratio(owner.minEfficiency),
+    'rules.owner',
+  )
+  fields(
+    service,
+    'rules.service',
+    'checkInMinutes repairMinutes scanMinutes urgentWithin inHouseWashMinutes outsourcedWashMinutes washLoad laundryForecastMinutes',
+  )
+  check(
+    service.checkInMinutes <= formatLimits.taskMinutes &&
+      service.cleaningMinutes.length === 5 &&
+      service.cleaningMinutes.every(positive) &&
+      service.cleaningMinutes.reduce((a, b) => a + b, 0) <= formatLimits.taskMinutes,
+    'rules.service · เวลางาน',
+  )
+  fields(
+    p,
+    'rules.policies',
+    'reorder fill reserve repairBelow repairBudget purchasingBudget laundryBudget nightStartHour nightEndHour night wake fullPolicy branchBudget',
+    nonnegative,
+  )
+  check(
+    p.fill > p.reorder &&
+      p.repairBelow <= 100 &&
+      p.nightStartHour < 24 &&
+      p.nightEndHour < 24 &&
+      p.nightStartHour !== p.nightEndHour &&
+      p.alerts.length === 3 &&
+      [p.night, p.wake, p.fullPolicy, ...p.alerts].every((i) => inRange(i, 0, 2)),
+    'rules.policies',
+  )
+  fields(
+    e,
+    'economy',
+    'initialCash showcaseCash computer renovation renovationIncrease renovationMinutes additionalCrew floor halfRoom wholeRoom refit newFloorMinutes newRoomMinutes refitMinutes branch travelMinutes tools purchasingSystem serviceKit kitPackSize outsourcedWash inHouseWash lowStock minRate maxRate defaultRate roomBase floorBonus floorBonusCap wideBonus rateRounding valuePerRoomRate baseStars bahtPerStar comfortBonus bargainMargin qualityPrice',
+  )
+  fields(e, 'economy', 'furnitureWeight repairRatio ownerRepairRatio resaleRatio', ratio)
+  fields(e, 'economy', 'rushedWear cheapWear', (n) => Number.isFinite(n) && n > 0)
+  check(e.travelMinutes <= 1440, 'economy.travelMinutes')
+  check(
+    e.baseStars <= 5 &&
+      e.minRate <= e.maxRate &&
+      e.maxRate <= formatLimits.rate &&
+      e.defaultRate <= formatLimits.rate,
+    'economy · ช่วงราคาและดาว',
+  )
+  const a = g.arrivals,
+    o = g.outing,
+    r = g.routine
+  fields(
+    a,
+    'guests.arrivals',
+    'walkInLimit onlineLimit walkInInterval walkInVariation walkInCutoff nextDayFirst nightRetry nightFirst branchFirst onlineFirst onlineInterval maxAdvanceDays defaultCheckIn firstSlot slotCount slotMinutes readyWaitMin readyWaitMax reofferWait',
+    nonnegative,
+  )
+  fields(
+    a,
+    'guests.arrivals',
+    'walkInLimit onlineLimit walkInInterval onlineInterval nightRetry maxAdvanceDays slotCount slotMinutes',
+  )
+  check(
+    a.readyWaitMin <= a.readyWaitMax &&
+      a.firstSlot + (a.slotCount - 1) * a.slotMinutes < 1440 &&
+      a.defaultCheckIn < 1440 &&
+      a.walkInCutoff < 1440 &&
+      a.nextDayFirst < 1440,
+    'guests.arrivals · เวลา',
+  )
+  check(
+    inRange(g.first.face, 0, g.names.length - 1) &&
+      inRange(g.first.kind, 0, g.personalities.length - 1) &&
+      positive(g.first.budget) &&
+      inRange(g.first.nights, 1, 30),
+    'guests.first',
+  )
+  const weights = (w: number[], max: number) =>
+    w.length > 0 && w.length <= max && w.every(nonnegative) && w.some(positive)
+  check(
+    weights(g.partyWeights, formatLimits.guests) &&
+      g.partyWeights.slice(0, l.maxGuestsPerRoom).some(positive),
+    'guests.partyWeights',
+  )
+  check(weights(g.stayWeights, 30), 'guests.stayWeights')
+  fields(
+    o,
+    'guests.outing',
+    'firstDeparture departureStep afterCheckIn lastDeparture latestReturn visitMinutes visitStep',
+    nonnegative,
+  )
+  check(
+    o.firstDeparture <= o.lastDeparture && o.lastDeparture < o.latestReturn && o.latestReturn < 1440,
+    'guests.outing · เวลา',
+  )
+  for (const [size, plans] of [
+    [2, o.couplePlans],
+    [3, o.familyPlans],
+  ] as const)
+    check(
+      plans.length > 0 &&
+        plans.every(
+          (plan) =>
+            new Set(plan).size === plan.length &&
+            plan.every((i) => inRange(i, 0, size - 1)) &&
+            plan.some((i) => i < 2) &&
+            (size === 2 || plan.includes(0) !== plan.includes(1) || plan.length === 3),
+        ),
+      'guests.outing · เด็กต้องอยู่กับผู้ใหญ่',
+    )
+  fields(
+    r,
+    'guests.routine',
+    'transitionMinutes windowMinutes walkMinutes returnMinutes activityMinutes paceLevels paceStep',
+  )
+  check(
+    [r.adults, r.children].every(
+      (plan) =>
+        plan.length &&
+        plan.every((item) => ['photo', 'tea', 'read', 'stretch', 'phone', 'play', 'window'].includes(item)),
+    ),
+    'guests.routine · กิจกรรม',
+  )
+  const { defaults: d, controls, shifts: h, pay, growth, wellbeing, morale } = t
+  fields(
+    h,
+    'staff.shifts',
+    'breakMinutes breakStep minShift helpStep maxHelpMinutes reliefMinutes scheduleDays advanceDays',
+  )
+  check(
+    h.scheduleDays <= h.advanceDays + 1 &&
+      h.scheduleDays <= 31 &&
+      h.breakMinutes <= 1440 &&
+      Number.isFinite(h.otMultiplier) &&
+      h.otMultiplier > 0,
+    'staff.shifts',
+  )
+  fields(
+    d,
+    'staff.defaults',
+    'maxOT budget energy stress delay replace helpMinutes trust happiness',
+    nonnegative,
+  )
+  check(
+    d.post.length === t.roles.length &&
+      d.post.every((v) => typeof v === 'boolean') &&
+      d.helpMinutes <= h.maxHelpMinutes &&
+      d.happiness <= 100 &&
+      d.trust <= 100,
+    'staff.defaults',
+  )
+  for (const key of ['maxOT', 'budget', 'energy', 'stress', 'delay', 'replace'] as const) {
+    const values = controls[key]
+    check(
+      values.includes(d[key]) &&
+        values.every((v) =>
+          inRange(v, 0, key === 'energy' || key === 'stress' ? 100 : key === 'replace' ? 2 : 1e9),
+        ),
+      'staff.controls.' + key,
+    )
+  }
+  fields(
+    pay,
+    'staff.pay',
+    'minimum maximum offerBelow offerAbove perLevel traitBonus promotion raise bonus sofa tv course',
+  )
+  check(
+    pay.minimum <= pay.maximum &&
+      [pay.steps, h.adjustments].every((steps) => steps.length && steps.every(Number.isSafeInteger)),
+    'staff.pay · การปรับค่า',
+  )
+  fields(
+    growth,
+    'staff.growth',
+    'maxLevel xpPerLevel specializeLevel trainingXP teachingXP workXP managementXP',
+  )
+  fields(growth, 'staff.growth', 'perLevel speedBonus leadBonus staminaFactor', ratio)
+  check(growth.specializeLevel <= growth.maxLevel, 'staff.growth.specializeLevel')
+  fields(
+    wellbeing,
+    'staff.wellbeing',
+    'criticalEnergy criticalStress slowEnergy slowStress tiredFactor sofaRecovery breakRecovery offDutyRecovery tvRelief breakRelief offDutyRelief workFatigue idleFatigue otStress helpStress workStress idleStress',
+    (n) => Number.isFinite(n) && n >= 0 && n <= 100,
+  )
+  check(ratio(wellbeing.tiredFactor), 'staff.wellbeing.tiredFactor')
+  fields(
+    morale,
+    'staff.morale',
+    'excessHelp excessOT excessStress lowPay fairPay dayOff noDayOff overload sensitiveOverload unhappyBelow bonusTrust minTrust recoveryFloor agreementGain listen fairPraise otherPraise unfairWarning fairWarning stressedAbove happyAt',
+    Number.isSafeInteger,
+  )
+  check(
+    morale.riskDays.length === 4 &&
+      morale.riskDays.every((n, i) => positive(n) && (!i || n > morale.riskDays[i - 1])),
+    'staff.morale.riskDays',
+  )
+}
+
+export function readTables(source: typeof tables) {
+  validateSettings(source)
+  const { catalog, guests, staff, goalData } = source
+  const items = indexed(catalog.furniture, 9, 'catalog.furniture')
+  const categories = indexed(catalog.rooms, 7, 'catalog.rooms')
+  const positions = indexed(staff.roles, 5, 'staff.roles')
+  const faces = indexed(guests.names, 12, 'guests.names')
+  const personalities = indexed(guests.personalities, 4, 'guests.personalities')
+  const goals = indexed(goalData, 8, 'goals')
+  check(
+    items.every((i) => positive(i.price) && nonnegative(i.seats)),
+    'catalog.furniture · ราคาหรือจำนวนที่นอน',
+  )
+  check(
+    categories.every(
+      (r) =>
+        nonnegative(r.minCondition) &&
+        r.minCondition <= 100 &&
+        r.furniture.length <= 5 &&
+        r.furniture.every((id) => nonnegative(id) && !!items[id]),
+    ),
+    'catalog.rooms · สภาพหรือรหัสเฟอร์นิเจอร์',
+  )
+  check(
+    catalog.starterRooms.map((r) => r.no).join(',') === '201,301,302' &&
+      catalog.starterRooms.every(
+        (r) => positive(r.rate) && r.rate <= formatLimits.rate && labelOK(r.upgrade),
+      ),
+    'catalog.starterRooms',
+  )
+  for (const [size, slots] of [
+    [12, catalog.layoutPositions.half],
+    [18, catalog.layoutPositions.whole],
+  ] as const) {
+    check(
+      slots.length === 5 &&
+        slots.every((i) => inRange(i, 0, size - 1)) &&
+        new Set(slots).size === slots.length,
+      'catalog.layoutPositions',
+    )
+  }
+  check(
+    catalog.starterFurniture.every((i) => !!items[i.kind] && inRange(i.pos, 0, 11)) &&
+      new Set(catalog.starterFurniture.map((i) => i.pos)).size === catalog.starterFurniture.length,
+    'catalog.starterFurniture',
+  )
+  check(catalog.chores.length === 5 && catalog.chores.every(labelOK), 'catalog.chores')
+  check(
+    positions.length === 5 &&
+      positions.every((p) => p.id === 0 || (positive(p.daily) && positive(p.hourly))) &&
+      [positions[1], positions[2]].every((p) => positive(p.legacyHire!) && positive(p.legacyWage!)),
+    'staff.roles',
+  )
+  check(
+    staff.presets.length === 4 &&
+      staff.presets.every((shift, i) => {
+        const [start, len, pause] = shift
+        return (
+          shift.length === 3 &&
+          nonnegative(start) &&
+          nonnegative(len) &&
+          start + len <= 1440 &&
+          (i === 3 ? len === 0 : len >= staff.shifts.minShift) &&
+          (pause === -1 || (nonnegative(pause) && pause + staff.shifts.breakMinutes <= len))
+        )
+      }),
+    'staff.presets',
+  )
+  check(
+    staff.names.length >= 2 &&
+      staff.needs.length === 3 &&
+      staff.traits.length === 3 &&
+      staff.skills.length === 5 &&
+      staff.specialties.length === 3 &&
+      staff.dayNames.length === 7 &&
+      [staff.names, staff.needs, staff.traits, staff.skills, staff.specialties, staff.dayNames].every(
+        (values) => values.every(labelOK),
+      ),
+    'staff · ชื่อและบุคลิก',
+  )
+  check(goals.length === 8 && goals.every((g) => positive(g.target) && positive(g.reward)), 'goals')
+  check(
+    guests.destinations.length > 0 &&
+      guests.destinations.every(labelOK) &&
+      [guests.bedtimes, guests.wakeTimes].every(
+        (times) =>
+          times.length > 0 &&
+          guests.bedtimes.length === guests.wakeTimes.length &&
+          times.every((t) => nonnegative(t) && t < 1440),
+      ) &&
+      personalities.length === 4 &&
+      personalities.every((v) => positive(v.patience) && typeof v.flexible === 'boolean') &&
+      nonnegative(guests.maxRescheduleDays) &&
+      [
+        guests.confirmedWait,
+        guests.requestTimeout,
+        guests.walkInTimeout,
+        guests.baseBudget,
+        guests.budgetStep,
+        guests.budgetLevels,
+      ].every(positive),
+    'guests',
+  )
+  return { items, categories, positions, faces, personalities, goals }
+}
+
+export const { items, categories, positions, faces, personalities, goals } = readTables(tables)
+export { catalog, guests, staff, economy, rules }
+
+// Validate the optional policy tables at the same entry point as the base game.
+export function validateManagement(c = calendar, b = business, pools = names) {
+  for (const origin of ['th', 'west'] as const)
+    for (const group of ['male', 'female', 'last'] as const) {
+      const values = pools[origin][group]
+      check(
+        values.length >= 100 && new Set(values).size === values.length && values.every(labelOK),
+        'names.' + origin + '.' + group,
+      )
+    }
+  const md = (n: number) =>
+    positive(n) &&
+    n % 100 > 0 &&
+    n % 100 <= new Date(Date.UTC(2028, Math.floor(n / 100), 0)).getUTCDate() &&
+    inRange(Math.floor(n / 100), 1, 12)
+  check(
+    c.locations.length > 0 &&
+      c.locations.every(
+        (l) =>
+          labelOK(l.name) &&
+          [...l.high, ...l.low].every((m) => inRange(m, 1, 12)) &&
+          !l.low.some((n) => l.high.includes(n)) &&
+          l.festivals.every((f) => labelOK(f.name) && md(f.from) && md(f.to)),
+      ),
+    'calendar.locations',
+  )
+  for (const k of ['high', 'low', 'normal', 'festival'] as const) {
+    const s = c.seasons[k]
+    check(
+      labelOK(s?.name) && s.foreign >= 0 && s.foreign <= 1 && inRange(s.extraNights, 0, 29),
+      'calendar.seasons.' + k,
+    )
+    fields(s, 'calendar.' + k, 'demand budget rate advance', (n) => Number.isFinite(n) && n > 0)
+  }
+  check(
+    c.lateDiscounts.includes(0) &&
+      c.lateDiscounts.every((n) => inRange(n, 0, 99)) &&
+      c.lateCheckoutHours.length > 0 &&
+      c.lateCheckoutHours.every((n) => inRange(n, 6, 23)) &&
+      c.repeatChance >= 0 &&
+      c.repeatChance <= 1 &&
+      positive(c.maxSaveBytes),
+    'calendar.late',
+  )
+  check(
+    b.facilities.length === 3 &&
+      [3, 4, 5].every((n) =>
+        b.facilities.some(
+          (f) =>
+            f.type === n && labelOK(f.name) && labelOK(f.benefit) && positive(f.cost) && positive(f.upgrade),
+        ),
+      ),
+    'business.facilities',
+  )
+  check(
+    b.leaveOffers.includes(100) &&
+      b.leaveOffers.every((n) => inRange(n, 0, 100)) &&
+      inRange(b.minimumLeave, 0, 100),
+    'business.leaveOffers',
+  )
+  fields(b, 'business', 'washFactor', ratio)
+  fields(
+    b,
+    'business',
+    'breakBoost loanInterest compensationPerNight moveAcceptance',
+    (n) => n >= 0 && n <= 1,
+  )
+  fields(
+    b,
+    'business',
+    'maintenancePerFloor reputationLoss severanceDays officeShiftMinutes officeShiftPay repayDays reopenReserve',
+  )
+  fields(
+    b.valuation,
+    'business.valuation',
+    'building floor furnished wide profitDays profitFactor occupiedBonus starValue repeatValue supplyValue',
+  )
+  check(ratio(b.valuation.depreciation), 'business.valuation.depreciation')
+}
+validateManagement()
