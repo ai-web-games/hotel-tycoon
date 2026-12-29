@@ -65,6 +65,13 @@ function validateSettings({ rules, economy: e, guests: g, staff: t }: typeof tab
     'rules.service · จำนวนของที่ใช้ต่อห้อง',
   )
   check(inRange(l.saveSlots, 1, 30), 'rules.limits.saveSlots')
+  const display = rules.display
+  check(
+    inRange(display.normalIntervalMs, 16, 250) &&
+      inRange(display.saverIntervalMs, display.normalIntervalMs, 250) &&
+      inRange(display.poseIntervalMs, display.saverIntervalMs, 1000),
+    'rules.display',
+  )
   check(
     inRange(c.dayStartHour, 0, 23) &&
       inRange(c.minutesPerSecond, 1, 120) &&

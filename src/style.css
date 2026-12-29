@@ -640,8 +640,7 @@ nav .icon {
 [data-member='1'] .torso {
   animation-delay: -0.85s;
 }
-.paused .reading,
-.paused .person * {
+.paused #game * {
   animation-play-state: paused !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -994,10 +993,6 @@ nav .icon {
 .dream {
   animation: dream 3.6s ease-in-out infinite;
 }
-.paused .breathing,
-.paused .dream {
-  animation-play-state: paused;
-}
 .lights {
   padding: 5px 0 2px;
 }
@@ -1107,6 +1102,38 @@ nav .icon {
 #tea {
   animation: breathe 3s ease-in-out infinite;
 }
-.paused #tea {
-  animation-play-state: paused;
+/* Battery mode keeps walking routes and work poses, without continuously
+   rasterizing the full building, decorative motion or its grain overlay. */
+.eco #scene::after {
+  display: none;
+}
+.eco #scene #inn,
+.eco #scene .suite.unlit .tenant,
+.eco #game #bell,
+.eco #game nav .icon {
+  filter: none;
+}
+.eco #game *,
+.eco #light {
+  animation: none !important;
+  transition: none !important;
+}
+.eco #inn .flash {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .eco .walking .leg0,
+  .eco .walking.alternate .leg1 {
+    transform: rotate(-18deg);
+  }
+  .eco .walking .leg1,
+  .eco .walking.alternate .leg0 {
+    transform: rotate(18deg);
+  }
+  .eco .clean.alternate .broom {
+    transform: rotate(24deg);
+  }
+  .eco .repair.alternate .handTool {
+    transform: rotate(28deg);
+  }
 }

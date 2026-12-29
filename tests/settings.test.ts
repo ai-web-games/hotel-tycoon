@@ -52,6 +52,12 @@ test('settings: reject unsupported caps, invalid break schedules, arrivals and u
       d.rules.limits.maxGuestsPerRoom = 9
     },
     (d) => {
+      d.rules.display.saverIntervalMs = 0
+    },
+    (d) => {
+      d.rules.display.poseIntervalMs = d.rules.display.saverIntervalMs - 1
+    },
+    (d) => {
       d.rules.clock.speeds = []
     },
     (d) => {

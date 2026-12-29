@@ -2,6 +2,7 @@ import * as C from './calendar'
 import * as B from './business'
 import * as P from './portal'
 import * as App from './pwa'
+import * as Power from './power'
 import { guestName } from './identity'
 import './mobile.css'
 import '@fontsource/noto-sans-thai/500.css'
@@ -100,9 +101,34 @@ function set(id: string, s: string) {
 }
 let lastSky = '',
   lastSpeed = ''
+function hide(el: HTMLElement, hidden: boolean) {
+  if (el.hidden !== hidden) el.hidden = hidden
+}
+let last = performance.now()
+let interval = 0,
+  timer = 0,
+  pageAway = false
+
+function syncPlayback() {
+  const paused = !loaded || !!dialog || waiting || document.hidden || pageAway || M.isPaused(g)
+  const speed = paused ? 'paused' : String(g.speed)
+  if (speed !== lastSpeed) {
+    document.body.classList.toggle('paused', paused)
+    set('fast', g.speed > 1 ? '×' + g.speed : '')
+    lastSpeed = speed
+  }
+  const delay = paused || busy ? 0 : Power.interval()
+  if (interval === delay) return
+  window.clearInterval(timer)
+  interval = delay
+  // Reset elapsed time on resume so background time is never played back.
+  last = performance.now()
+  if (delay) timer = window.setInterval(frame, delay)
+}
+let officeMarkup = ''
 function render() {
-  $('scene').hidden = !!g.office
-  $('officeView').hidden = !g.office
+  hide($('scene'), !!g.office)
+  hide($('officeView'), !g.office)
   if (g.office) {
     const shift = g.company?.workEnd
     const content =
@@ -116,10 +142,13 @@ function render() {
       ok('งานและเงินทุน', 'biz:assets') +
       btn('เปิดโรงแรมใหม่ · ' + baht(E.branch), 'x:new', 'full', !!shift || g.money < E.branch) +
       '</div>'
-    if ($('officeView').innerHTML !== content) $('officeView').innerHTML = content
+    if (officeMarkup !== content) {
+      $('officeView').innerHTML = content
+      officeMarkup = content
+    }
   } else draw(g)
   document.body.classList.toggle('office', !!g.office)
-  $('branchStrip').hidden = !g.company?.others.length && !B.closed(g)
+  hide($('branchStrip'), !g.company?.others.length && !B.closed(g))
   const travel = g.company?.journey
   if (!$('branchStrip').hidden)
     set(
@@ -133,7 +162,7 @@ function render() {
             : ' · เจ้าของอยู่ที่นี่'),
     )
   workerHits()
-  $('bookingTap').hidden = !g.computer
+  hide($('bookingTap'), !g.computer)
   const requests = M.bookingRequests(g).length
   set('bookRequests', requests ? String(requests) : '')
   const low = M.stock(g).alerts.length
@@ -170,13 +199,8 @@ function render() {
     $('dayIcon').innerHTML = icon(night ? 'moon' : 'sun')
     lastSky = sky
   }
-  const paused = !!dialog || waiting || M.isPaused(g) || document.hidden
-  const speed = paused ? 'paused' : String(g.speed)
-  if (speed !== lastSpeed) {
-    document.body.classList.toggle('paused', paused)
-    set('fast', g.speed > 1 ? '×' + g.speed : '')
-    lastSpeed = speed
-  }
+  syncPlayback()
+  if (interval && !g.office) Power.pose(performance.now())
   set('day', C.date(g))
   set('clock', M.clock(g))
   set('money', baht(g.money))
@@ -1050,6 +1074,12 @@ function menu(page: string, n: number, m: number): [string, string] {
           ) +
           ok('เล่นต่อ', 'close') +
           row('ความเร็วเกม', 'clock', '', g.speed + '×') +
+          row(
+            'ประหยัดแบต',
+            'power',
+            Power.saving ? 'ลดเอฟเฟกต์ · ตัวละครยังเดินตามปกติ' : 'ใช้ภาพและเอฟเฟกต์เต็ม',
+            Power.saving ? 'เปิด' : 'ปิด',
+          ) +
           (!temporary ? row('จัดการเซฟ', 'slots', 'สลับช่อง · เริ่มใหม่ · ย้ายเครื่อง') : '') +
           (App.enabled ? row(App.label(), 'pwa', App.message()) : '') +
           row('ส่งออกเซฟปัจจุบัน', 'download') +
@@ -1280,6 +1310,9 @@ async function action(command: string) {
       return close()
     case 'back':
       return back()
+    case 'power':
+      Power.toggle()
+      return show()
     case 'speed':
       if (!clock.speeds.includes(n)) return
       g.speed = n
@@ -1435,6 +1468,7 @@ async function send(command: string) {
   } finally {
     busy = false
     last = performance.now()
+    syncPlayback()
   }
 }
 D.setupDrag($('content'), show)
@@ -1470,7 +1504,7 @@ function workerHits() {
     const el = root.children[i] as HTMLElement
     el.style.left = (a.xy[0] + M.deskOffset(g, a)) / 3.9 + '%'
     el.style.top = (a.xy[1] + offset - 53) / 5 + '%'
-    el.hidden = a.xy[1] + offset > 495 || a.xy[1] + offset < 35
+    hide(el, a.xy[1] + offset > 495 || a.xy[1] + offset < 35)
   })
 }
 $('app').addEventListener('click', (e) => {
@@ -1486,12 +1520,11 @@ $('app').addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && loaded) void send(dialog ? (stack.length ? 'back' : 'close') : 'pause')
 })
-let last = performance.now()
 function frame() {
   const now = performance.now(),
     elapsed = Math.min(500, now - last)
   last = now
-  if (!loaded || dialog || waiting || busy || document.hidden || M.isPaused(g)) return
+  if (!interval || busy || document.hidden || pageAway) return
   const seq = g.seq,
     notif = g.noteId,
     job = g.actors[0].current?.id,
@@ -1532,12 +1565,17 @@ function frame() {
     void save()
 }
 document.addEventListener('visibilitychange', () => {
-  last = performance.now()
+  syncPlayback()
   if (document.hidden) void save()
-  render()
 })
 window.addEventListener('pagehide', () => {
+  pageAway = true
+  syncPlayback()
   void save()
+})
+window.addEventListener('pageshow', () => {
+  pageAway = false
+  syncPlayback()
 })
 async function init() {
   busy = true
@@ -1566,7 +1604,6 @@ async function init() {
     busy = false
     last = performance.now()
     render()
-    setInterval(frame, 60)
   }
 }
 App.start(() => {

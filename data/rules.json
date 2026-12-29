@@ -11,6 +11,11 @@
     "maxRestock": 150,
     "maxLinenReserve": 99
   },
+  "display": {
+    "normalIntervalMs": 60,
+    "saverIntervalMs": 125,
+    "poseIntervalMs": 250
+  },
   "clock": {
     "dayStartHour": 6,
     "minutesPerSecond": 8,

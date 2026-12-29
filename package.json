@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "tsx --test tests/*.test.ts",
     "test:pwa": "node tests/pwa.mjs",
-    "test:browser": "node --import tsx tests/browser.mjs && node --import tsx tests/expansion.mjs && node --import tsx tests/management.mjs",
+    "test:browser": "node --import tsx tests/browser.mjs && node --import tsx tests/expansion.mjs && node --import tsx tests/management.mjs && npm run test:power",
+    "test:power": "node --import tsx tests/power.mjs",
     "check:data": "node --import tsx -e \"import('./src/data.ts')\""
   },
   "dependencies": {
