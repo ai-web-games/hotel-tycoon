@@ -151,7 +151,7 @@ function home() {
 export function mount(root: HTMLElement, game: () => Game) {
   root.insertAdjacentHTML(
     'beforeend',
-    '<div class="mapTools"><button data-pan="-1" aria-label="พื้นที่ฝั่งซ้าย">‹</button><button id="centreName" data-pan="0" aria-label="กลับตึกหลัก">ตึกหลัก</button><button data-pan="1" aria-label="พื้นที่ฝั่งขวา">›</button><button data-pan="-" aria-label="ซูมออก">−</button><span id="zoomValue"></span><button data-pan="+" aria-label="ซูมเข้า">+</button></div><svg id="campus" preserveAspectRatio="none" aria-label="ผังโรงแรม"><g id="west" transform="translate(-390 0)"></g><g id="east" transform="translate(390 0)"></g><g id="structure"></g><g id="motion"></g><g id="reception"></g><g id="front"></g></svg>',
+    '<div class="mapTools"><button data-pan="-1" aria-label="พื้นที่ฝั่งซ้าย">‹</button><button data-pan="0" aria-label="กลับตึกหลัก"><span id="centreName">ตึกหลัก</span><span id="zoomValue"></span></button><button data-pan="1" aria-label="พื้นที่ฝั่งขวา">›</button><button data-pan="-" aria-label="ซูมออก">−</button><button data-pan="+" aria-label="ซูมเข้า">+</button></div><svg id="campus" preserveAspectRatio="none" aria-label="ผังโรงแรม"><g id="west" transform="translate(-390 0)"></g><g id="east" transform="translate(390 0)"></g><g id="structure"></g><g id="motion"></g><g id="reception"></g><g id="front"></g></svg>',
   )
   const el = id('campus')
   root.querySelector('.mapTools')!.addEventListener('click', (e) => {

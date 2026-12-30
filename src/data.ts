@@ -580,6 +580,11 @@ export function validateGrowth(grid = building, area = grounds, company = market
     ),
     'market.rooms',
   )
+  check(
+    new Set(company.companyNames).size >= 2 &&
+      company.companyNames.every((s) => labelOK(s) && s.length <= 24),
+    'market.companyNames',
+  )
   const loans = company.loans
   check(
     loans.terms.length > 0 &&

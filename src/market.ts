@@ -504,10 +504,14 @@ const previews = new WeakMap<Game, Loan>()
 const read = (id: string) => (document.getElementById(id) as HTMLInputElement)?.value.trim() ?? ''
 const bare = (cmd: string) => cmd.replace(/^market:/, '')
 const page = (cmd: string) => ({ page: 'market:' + cmd })
+function suggestName(previous = '') {
+  const pool = config.companyNames.filter((n) => n !== previous)
+  return pool[randomSeed() % pool.length]
+}
 function draft(g: Game) {
   let d = drafts.get(g)
   if (!d) {
-    d = { name: '', market: createMarket() }
+    d = { name: suggestName(), market: createMarket() }
     drafts.set(g, d)
   }
   return d
@@ -518,6 +522,11 @@ export function act(g: Game, cmd: string, input?: string): Result {
   if (action === 'start' || action === 'slots') {
     drafts.delete(g)
     return action === 'slots' ? { page: 'slots' } : page('start')
+  }
+  if (action === 'random') {
+    const d = draft(g)
+    d.name = suggestName(input ?? read('companyName'))
+    return page('start')
   }
   if (action === 'name') {
     const name = (input ?? read('companyName')).trim()
@@ -899,11 +908,17 @@ export function panel(g: Game, cmd: string): [string, string] {
     return wrap(
       'ตั้งบริษัท',
       '<div class="mk-step">1 / 4 · ชื่อกิจการ</div>' +
-        '<label>ชื่อบริษัท<input id="companyName" maxlength="' +
+        '<label for="companyName">ชื่อบริษัท</label><div class="companyField"><input id="companyName" maxlength="' +
         maxName +
         '" placeholder="เช่น บ้านตะวัน" value="' +
         esc(name) +
-        '" autocomplete="off"></label>' +
+        '" autocomplete="off">' +
+        btn(
+          '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h2c6 0 8 12 14 12h2m-4-4 4 4-4 4M3 18h2q3 0 5-4M14 9q2-3 5-3h2m-4-4 4 4-4 4"/></svg>สุ่มใหม่',
+          'random',
+          'randomName',
+        ) +
+        '</div>' +
         '<p>ทุกสาขาใช้เงินกองกลางร่วมกัน เปลี่ยนชื่อโรงแรมภายหลังได้</p>' +
         btn('เลือกระดับความยาก ›', 'name', 'primary') +
         btn('กลับไปเลือกช่องเซฟ', 'slots', 'plain'),

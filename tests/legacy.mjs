@@ -23,5 +23,6 @@ export async function openLegacy(page) {
     pack(createGame()),
   )
   await page.reload()
+  await page.locator('[data-act="resumeOld"]').click()
   await page.waitForSelector('#hint:visible')
 }

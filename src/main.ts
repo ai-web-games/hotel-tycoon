@@ -1,6 +1,8 @@
 import * as Market from './market'
 import * as Grounds from './grounds'
 import * as Rooms from './rooms'
+import { version } from '../package.json'
+import * as Shortcuts from './shortcuts'
 import * as Campus from './campus'
 import * as C from './calendar'
 import * as B from './business'
@@ -58,6 +60,8 @@ let g: Game = M.createGame(),
   waiting = true,
   temporary = false,
   busy = false
+document.title = 'Hotel Tycoon · v' + version
+let originalSlot = -1
 let draftSlot = 0
 let dialog = '',
   stack: string[] = [],
@@ -87,6 +91,8 @@ $('app').innerHTML =
  <button id="bell" data-act="service" aria-label="แขกรอรับบริการ">${icon('bell')}</button>
  <button id="hint" data-act="service" hidden>แตะรับแขก</button>
  </div>
+ <button id="legacySwitch" data-act="newEdition" hidden>เซฟเดิม　·　เล่นรุ่นบริษัทใหม่ ›</button>
+ <div id="hotelMark" aria-hidden="true"><small>★　★　★</small>HOTEL <strong>TYCOON</strong></div>
  <div id="growthBar" hidden><button data-act="jobs" id="attention"></button><button id="hold" data-act="decision"></button></div>
  <button id="task" data-act="queue"><span class="portrait">${portrait}</span>
  <span class="activity"><span><b id="job"></b><b id="pct"></b></span><span class="track"><span id="fill"></span></span></span>
@@ -101,6 +107,7 @@ $('app').innerHTML =
  <input type="file" id="file" hidden accept="application/json,.json">`
 Grounds.setPerson(person)
 Campus.mount($('scene'), () => g)
+Shortcuts.mount($('scene'))
 function outstanding() {
   return X.branches(g).reduce((n, b) => n + (b.pending?.length ?? 0) + (b.issue ? 1 : 0), 0)
 }
@@ -368,6 +375,16 @@ function render() {
   const requests = M.bookingRequests(g).length
   set('bookRequests', requests ? String(requests) : '')
   const low = M.stock(g).alerts.length
+  hide($('legacySwitch'), !loaded || !!g.growth || temporary || !!g.office)
+  if (g.growth && !g.office) {
+    const count = g.actors.reduce((n, a) => n + (a.current ? 1 : 0) + a.held.length + a.queue.length, 0)
+    Shortcuts.badges(
+      g.renovations.length,
+      low,
+      decisions || need.length || count,
+      g.grounds?.orders.length ?? 0,
+    )
+  }
   set('supplyDot', low ? String(low) : '')
   const hint = !(waiting && !dialog && g.time === 0 && g.guests.length > 0)
   if ($('hint').hidden !== hint) $('hint').hidden = hint
@@ -504,6 +521,9 @@ function show() {
   $('top').innerHTML =
     (stack.length ? btn('‹', 'back', 'round') : '') +
     `<h2 id="title">${title}</h2>` +
+    (['market:start', 'market:edit', 'slots', 'pause'].includes(dialog)
+      ? '<span class="release">v' + version + '</span>'
+      : '') +
     (g.growth && (page === 'urgent' || page === 'issue')
       ? btn('พับไว้', 'fold', 'foldBtn')
       : !lock
@@ -512,7 +532,11 @@ function show() {
   $('content').innerHTML =
     (g.growth && dialog === 'team'
       ? row('ทีมบริการและพื้นที่', 'grounds:home', 'จัดกะ · จ้างพนักงานประจำบริการ')
-      : '') + body
+      : '') +
+    body +
+    (dialog === 'market:start' && !loaded && originalSlot >= 0
+      ? row('เล่นเซฟเดิมต่อ', 'resumeOld', 'ช่อง ' + (originalSlot + 1) + ' · ใช้ผังเดิม')
+      : '')
   $('content').scrollTop = 0
 }
 function close() {
@@ -1035,6 +1059,21 @@ function menu(page: string, n: number, m: number): [string, string] {
     }
     case 'jobs':
       return ['งานทุกสาขา', jobsPanel()]
+    case 'newEdition': {
+      const available = vault.slots.findIndex((slot) => !slot.current)
+      const existing = vault.slots.findIndex((slot) => safe(slot.current)?.growth)
+      return [
+        'Hotel Tycoon · รุ่นบริษัท',
+        info('ตอนนี้กำลังเล่นเซฟเดิม เลือกบริษัทเพื่อใช้ผัง 5 ช่อง ปุ่มลัด ลิฟต์ และพื้นที่บริการ') +
+          (existing >= 0 ? ok('เล่นบริษัทในช่อง ' + (existing + 1), 'load:' + existing) : '') +
+          (available >= 0
+            ? ok('ตั้งบริษัทในช่อง ' + (available + 1), 'found:' + available) +
+              info('โรงแรมเดิมยังอยู่ในช่อง ' + (key + 1))
+            : info('เซฟเต็มแล้ว ส่งออกไฟล์ก่อนลบช่องเพื่อเริ่มใหม่')) +
+          row('จัดการเซฟ', 'slots', 'ส่งออกไฟล์ · นำเข้า · ล้างทุกช่อง') +
+          btn('เล่นเซฟเดิมต่อ', 'close', 'full'),
+      ]
+    }
     case 'resetAll':
       return [
         'ล้างเซฟทุกช่องในเครื่อง',
@@ -1459,6 +1498,12 @@ async function loadSlot(n: number) {
   const s = safe(vault.slots[n].current)
   if (!s) throw new Error('ไม่มีเซฟที่เปิดได้')
   expanded.clear()
+  originalSlot = -1
+  if (!s.growth) {
+    try {
+      localStorage.setItem('hotel-chosen-classic', s.uid)
+    } catch {}
+  }
   g = structuredClone(s)
   key = n
   loaded = true
@@ -1509,6 +1554,12 @@ async function action(command: string) {
   if (g.business?.mode === 'paused' && ['service', 'queue', 'clean', 'rest', 'doClean', 'serve'].includes(a))
     return open('biz:close', true)
   switch (a) {
+    case 'resumeOld': {
+      if (originalSlot < 0) return
+      await loadSlot(originalSlot)
+      waiting = !g.growth && g.time === 0
+      return render()
+    }
     case 'found':
       if (vault.slots[n]?.current) return
       draftSlot = n
@@ -1517,6 +1568,7 @@ async function action(command: string) {
     case 'market': {
       const result = Market.act(g, command)
       if (result.error) return toast(result.error)
+      if (x === 'random') return show()
       if (result.game) {
         if (temporary) {
           g = result.game
@@ -1556,6 +1608,10 @@ async function action(command: string) {
       dirty = false
       waiting = true
       pending = null
+      try {
+        localStorage.removeItem('hotel-chosen-classic')
+      } catch {}
+      originalSlot = -1
       key = draftSlot = 0
       return open('market:start')
     case 'fold':
@@ -1926,8 +1982,20 @@ async function init() {
     if (selected < 0) {
       draftSlot = 0
       open('market:start')
-    } else if (!safe(vault.slots[selected].current)) open('slots')
-    else {
+    } else {
+      const current = safe(vault.slots[selected].current)
+      if (!current) return open('slots')
+      if (!current.growth) {
+        let choseOld = false
+        try {
+          choseOld = localStorage.getItem('hotel-chosen-classic') === current.uid
+        } catch {}
+        if (!choseOld) {
+          originalSlot = selected
+          draftSlot = vault.slots.findIndex((s) => !s.current)
+          return open(draftSlot < 0 ? 'slots' : 'market:start')
+        }
+      }
       await loadSlot(selected)
       waiting = !g.growth && g.time === 0
     }

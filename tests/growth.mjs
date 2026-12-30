@@ -4,6 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { pack, parseFile } from '../src/storage.ts'
 import { newGame } from '../src/market.ts'
 import * as X from '../src/world.ts'
+import { openLegacy } from './legacy.mjs'
 import * as M from '../src/game.ts'
 
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
@@ -55,10 +56,29 @@ try {
   await mkdir('test-results', { recursive: true })
   await p.goto(url)
   await p.waitForSelector('#companyName')
+  assert.match(await p.locator('#top .release').innerText(), /^v\d+\.\d+\.\d+$/)
+  const suggested = await p.inputValue('#companyName')
+  assert.ok(suggested)
+  await tap('market:random')
+  assert.notEqual(await p.inputValue('#companyName'), suggested)
   assert.equal((await records()).length, 0)
   await office()
   assert.equal(await p.locator('nav button').count(), 4)
   assert.ok(await p.locator('body.eco').count())
+  assert.equal(await p.locator('#shortcuts button:visible').count(), 4)
+  for (const action of ['x:plan', 'stock', 'jobs', 'grounds:home']) {
+    await p.locator('#shortcuts [data-act="' + action + '"]').tap()
+    await p.waitForSelector('#sheet:visible')
+    await tap('close')
+  }
+  await p.locator('#foldShortcuts').tap()
+  assert.ok(await p.locator('#shortcuts').isHidden())
+  await p.waitForTimeout(280)
+  await p.reload()
+  await p.waitForSelector('#campus:visible')
+  assert.ok(await p.locator('#shortcuts').isHidden())
+  await p.locator('#foldShortcuts').tap()
+  assert.equal(await p.locator('#shortcuts button:visible').count(), 4)
   await snap('hotel')
   await p.locator('[data-pan="1"]').tap()
   await snap('right')
@@ -149,6 +169,27 @@ try {
   await p.reload()
   await p.waitForSelector('#campus:visible')
   assert.equal((await records()).filter((s) => s.current).length, 1)
+  const older = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  older.setDefaultTimeout(4000)
+  await older.goto(url)
+  await openLegacy(older)
+  await older.locator('#legacySwitch').tap()
+  await older.locator('[data-act="found:1"]').tap()
+  await older.waitForSelector('#companyName:visible')
+  const randomName = await older.inputValue('#companyName')
+  assert.ok(randomName)
+  for (const key of ['market:name', 'market:level:0', 'market:first:1', 'market:confirm:1'])
+    await older.locator('[data-act="' + key + '"]').tap()
+  await older.waitForSelector('#campus:visible')
+  await older.locator('[data-act="pause"]').tap()
+  await older.locator('#content [data-act="slots"]').first().tap()
+  assert.ok((await older.locator('[data-act="slot:1"]').innerText()).includes(randomName))
+  assert.doesNotMatch(await older.locator('[data-act="slot:0"]').innerText(), /ช่องว่าง/)
+  await older.close()
   assert.deepEqual(errors, [])
   console.log(
     'PASS company, side plot, export/import, 12 floors, zoom and pan, folded events, reset and stale tabs',

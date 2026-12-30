@@ -155,3 +155,42 @@
 #sheet .mk-terms button {
   padding-inline: 3px;
 }
+
+#top .release {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 15px;
+  font-size: 13px;
+  font-weight: 800;
+  background: #d6ebdb;
+  color: #18554f;
+  white-space: nowrap;
+}
+.companyField {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+  align-items: stretch;
+  margin: 5px 0 10px;
+}
+#sheet .companyField input {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  font-size: 16px;
+}
+#sheet .randomName {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: #ffe5a3;
+  border-color: #e2b86c;
+  box-shadow: 0 2px #cd9551;
+  color: #76401d;
+  font-size: 15px;
+  margin: 0;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
