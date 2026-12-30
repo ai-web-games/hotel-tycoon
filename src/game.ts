@@ -11,6 +11,10 @@ const { arrivals: arrivalSettings, outing, routine: routineSettings } = visitorD
 export const dayOffset = timeRules.dayStartHour * 60
 export const durationText = (minutes: number) =>
   minutes % 60 === 0 ? minutes / 60 + ' ชั่วโมง' : minutes + ' นาที'
+import * as Grounds from './grounds'
+import * as Plot from './plot'
+import * as Lift from './lift'
+import grid from '../data/building.json'
 export const numbers = catalog.starterRooms.map((r) => r.no)
 export const chores = catalog.chores
 export const roles = positions.map((p) => p.name)
@@ -41,6 +45,8 @@ for (let f = 4; f <= formatLimits.floors; f++) {
   desks[f * 100 + 1] = [82, y]
   desks[f * 100 + 2] = [201, y]
 }
+for (let f = 2; f <= formatLimits.floors; f++)
+  for (let slot = 1; slot <= 5; slot++) desks[f * 100 + slot] ??= [Plot.left(slot) + 22, Plot.baseline(f)]
 export type Guest = {
   names?: Person[]
   relation?: 'solo' | 'couple' | 'family' | 'friends'
@@ -69,6 +75,7 @@ export type Guest = {
   originalDue?: number
   checkedInAt?: number
   entryX?: number
+  elevator?: number
   entryGap?: number
   lounge?: { since: number; readyAt?: number }
 }
@@ -87,7 +94,10 @@ export type Job = {
 }
 export type Actor = {
   id?: number
+  planned?: string
+  riding?: Lift.Ride
   autoCleaning?: boolean
+  resumeClean?: number
   role: number
   xy: Point
   dir: number
@@ -129,8 +139,21 @@ type Entry = { day: number; title: string; amount: number }
 type Totals = { opening: number; earn: number; spend: number; guests: number; work: number }
 type Report = Totals & { last: number; day: number; week: boolean }
 type Turnaway = { face: number; people?: number; since: number; fromX?: number }
-export type Crew = { from: number; to: number; started: number }
+export type Crew = {
+  origin?: Point
+  target?: Point
+  elevator?: number
+  from: number
+  to: number
+  started: number
+}
 export type Game = {
+  ownerMode?: 0 | 1 | 2
+  cabin?: Lift.Ride
+  growth?: boolean
+  grounds?: import('./grounds').Grounds
+  decisionHold?: boolean
+  folded?: boolean
   calendar?: C.Calendar
   business?: B.Business
   office?: boolean
@@ -208,9 +231,9 @@ export const partyLabel = (v: { people: number; relation?: Guest['relation'] }) 
 function drawPartySize(g: Game) {
   // Keep the seeded order (couples, families, singles). A newly enabled
   // group size inherits the last weight unless explicitly configured.
-  const weights = visitorData.partyWeights
+  const weights = g.growth ? grid.partyWeights : visitorData.partyWeights
   const options = Array.from(
-    { length: rules.limits.maxGuestsPerRoom },
+    { length: g.growth ? Math.max(1, ...g.rooms.map(X.capacity)) : rules.limits.maxGuestsPerRoom },
     (_, i) => weights[i] ?? weights.at(-1)!,
   )
   const single = options.shift()!
@@ -231,12 +254,13 @@ function weightedIndex(g: Game, weights: number[]) {
 export const windowX = (no: number) =>
   no === 201 ? 190 : no === 301 ? 130 : no === 302 ? 267 : no % 100 === 2 ? 239 : 122
 const plans = visitorData.destinations
-function measurePath(points: Point[]) {
+function measurePath(points: Point[], elevator = 0) {
   const distances = [0]
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
       b = points[i]
-    distances.push(distances[i - 1] + Math.hypot(a[0] - b[0], a[1] - b[1]))
+    const riding = elevator && a[0] === Lift.shaft && b[0] === Lift.shaft
+    distances.push(distances[i - 1] + Math.hypot(a[0] - b[0], a[1] - b[1]) / (riding ? elevator : 1))
   }
   return { points, distances, length: distances.at(-1)! }
 }
@@ -254,14 +278,14 @@ function walkAt(path: ReturnType<typeof measurePath>, distance: number, step: nu
   return { point, dir: (Math.sign(b[0] - a[0]) || -1) * step }
 }
 const doorstep: Point = [door[0], outside[1]]
-function makeExcursion(no: number) {
-  const room: Point = [windowX(no), desks[no][1]]
-  return measurePath([room, ...route(room, door), doorstep, outside])
-}
-const routes = new Map<number, ReturnType<typeof makeExcursion>>()
-function roomRoute(no: number) {
-  if (!routes.has(no)) routes.set(no, makeExcursion(no))
-  return routes.get(no)!
+const routes = new Map<string, ReturnType<typeof measurePath>>()
+function roomRoute(r: Room, lift = 0) {
+  const no = r.no
+  const room: Point = r.layout?.span ? [Plot.bounds(r).center, desks[no][1]] : [windowX(no), desks[no][1]]
+  const key = no + '-' + room[0] + '-' + lift
+  if (!routes.has(key))
+    routes.set(key, measurePath([room, ...Lift.via(room, door, lift), doorstep, outside], lift))
+  return routes.get(key)!
 }
 // A new arrival turns inside the door. Someone already at the desk only walks out.
 const exitPath = measurePath([[161, 461], door, doorstep, outside])
@@ -287,10 +311,10 @@ export function lobbyX(g: Game, guest: Guest) {
   const leadSeat = seatedCount(seats.slice(0, i + 1)) - 1
   return 120 + (leadSeat - (count - 1) / 2) * seatSpacing(count)
 }
-function roomArrivalTime(no: number, v: Guest) {
+function roomArrivalTime(room: Room, v: Guest) {
   const checkIn = v.checkedInAt ?? (v.due - 1) * 1440
   if (v.entryX === undefined) return checkIn
-  const { distances } = roomRoute(no)
+  const { distances } = roomRoute(room, v.elevator)
   const distance = distances.at(-3)! - (v.entryX - door[0])
   return checkIn + (distance + (partySize(v) - 1) * partyGap(partySize(v))) / suitcaseSpeed
 }
@@ -319,12 +343,12 @@ export function trip(g: Game, r: Room, member?: number) {
   if (!v) return null
   const clockStart = (day(g) - 1) * 1440
   const variant = (v.face + day(g) - 1) % plans.length
-  const path = roomRoute(r.no)
+  const path = roomRoute(r)
   const { length } = path
   const span = (partySize(v) - 1) * partyGap(partySize(v))
   const duration = (length + span) / walkSpeed
   const checkIn = v.checkedInAt ?? (v.due - 1) * 1440
-  const roomArrival = roomArrivalTime(r.no, v)
+  const roomArrival = roomArrivalTime(r, v)
   const entering = g.time < roomArrival && v.entryX !== undefined
   const leave = Math.max(
     clockStart + outing.firstDeparture + variant * outing.departureStep,
@@ -378,7 +402,11 @@ export function trip(g: Game, r: Room, member?: number) {
     const point: Point = [path.points[0][0] + distance, path.points[0][1]]
     return { ...result, point, dir: step }
   }
-  return { ...result, ...walkAt(path, distance, step) }
+  const actual = entering && v.elevator ? roomRoute(r, v.elevator) : path
+  const pose = walkAt(actual, distance, step)
+  if (entering && v.elevator && g.cabin && pose.point[0] === Lift.shaft && g.time <= g.cabin.end)
+    pose.point[1] = Lift.height(g.cabin, g.time)
+  return { ...result, ...pose }
 }
 export function guestLocation(g: Game, r: Room) {
   const journey = trip(g, r)
@@ -395,6 +423,20 @@ export function guestLocation(g: Game, r: Room) {
 export const staffExit: Point = [360, 461]
 const atPoint = (xy: Point, goal: Point) => xy[0] === goal[0] && xy[1] === goal[1]
 const idle = (a: Actor) => !a.current && !a.queue.length && !a.held.length
+export const ownerMode = (g: Game) => g.ownerMode ?? (g.growth ? 2 : 0)
+export function autoOwnerAvailable(g: Game, role: number) {
+  const owner = g.actors[0]
+  if (!ownerMode(g) || !X.ready(g, owner, role) || (role !== 2 && T.coveringDesk(g, owner))) return false
+  if (idle(owner)) return true
+  if (role === 2 && T.coveringDesk(g, owner) && !owner.current && !owner.queue.length) return true
+  return (
+    role === 2 &&
+    !!owner.autoCleaning &&
+    owner.current?.kind === 'clean' &&
+    !owner.held.length &&
+    !owner.queue.length
+  )
+}
 export const behindBuilding = (a: Actor) =>
   a.role !== 2 && idle(a) && !a.path.length && atPoint(a.xy, staffExit)
 export const restingAtDesk = (a: Actor) =>
@@ -472,7 +514,7 @@ export function roomScene(g: Game, r: Room) {
   let direction = -1
   if (resting) pose = 'sleep'
   else if (v && present.length) {
-    const arrived = roomArrivalTime(r.no, v)
+    const arrived = roomArrivalTime(r, v)
     const pattern = (v.id - 1 + v.face * 3) % visitorData.bedtimes.length
     const bed = visitorData.bedtimes[pattern]
     const rise = visitorData.wakeTimes[pattern]
@@ -529,17 +571,31 @@ export function deskOffset(g: Game, a: Actor) {
   return i <= 0 ? 0 : [29, -53, 54, -80][(i - 1) % 4]
 }
 export const isWalking = (a: Actor) => a.path.length > 0
-export const isPaused = (g: Game) => !!(g.paused || X.blocker(g))
+export const isPaused = (g: Game) => !!(g.paused || g.decisionHold || X.blocker(g))
 export const jobs = (a: Actor): Job[] => [...(a.current ? [a.current] : []), ...a.held, ...a.queue]
 // Both cleaners refer to the same job. Stock, queue counts and progress belong to the room.
 export const allJobs = (g: Game) => [...new Set(g.actors.flatMap(jobs))]
 export const cleaners = (g: Game, j: Job) => g.actors.filter((a) => j.kind === 'clean' && a.current === j)
 export const canJoin = (g: Game, j: Job, role: number) => {
   const a = staff(g, role)
-  const count = cleaners(g, j).length
-  return !!a && X.ready(g, a, 1) && idle(a) && count > 0 && count < rules.limits.maxCleanersPerRoom
+  if (!a || j.kind !== 'clean' || !X.ready(g, a, 1) || !idle(a)) return false
+  // Keep a place for everyone returning from an interruption.
+  const count = cleaners(g, j).length,
+    held = g.actors.filter((worker) => worker.held.includes(j))
+  return (
+    count + held.length < rules.limits.maxCleanersPerRoom &&
+    (count > 0 || held.some((worker) => worker.resumeClean === j.id))
+  )
 }
 export const guestJob = (g: Game, v: Guest) => allJobs(g).find((j) => j.guest === v.id)
+export function waitingDecision(g: Game, v: Guest): boolean {
+  return (
+    g.issue?.id === v.id ||
+    !!g.pending?.some(
+      (p) => p.key === 'wake:' + v.id || p.key === 'request:' + v.id || p.key === 'discount:' + v.id,
+    )
+  )
+}
 export const label = (j: Job) =>
   j.kind === 'serve'
     ? 'ต้อนรับแขก'
@@ -739,7 +795,13 @@ export function route(start: Point, end: Point) {
   return points.filter(([x, y]) => x !== start[0] || y !== start[1]).map(([x, y]): Point => [x, y])
 }
 export function start(a: Actor, j: Job | undefined) {
-  a.autoCleaning = false
+  // Only the interrupted worker resumes automatic duties. A manual helper
+  // may share this same room job but must keep their own queue semantics.
+  if (a.autoCleaning && a.current?.kind === 'clean' && a.held.includes(a.current))
+    a.resumeClean = a.current.id
+  a.autoCleaning = j?.kind === 'clean' && j.id === a.resumeClean
+  if (a.autoCleaning) delete a.resumeClean
+  delete a.planned
   a.current = j ?? null
   if (!j) {
     a.path = []
@@ -779,7 +841,7 @@ export function changeQueue(g: Game, role: number, id: number, change: number) {
     a.queue.splice(i + change, 0, j)
   }
 }
-export function clean(g: Game, n: number, part = -1, urgent = false, role = 0) {
+export function clean(g: Game, n: number, part = -1, urgent = false, role = 0, availableOnly = false) {
   const r = getRoom(g, n)
   const existing = roomTask(g, n)
   const worker = staff(g, role)
@@ -792,9 +854,16 @@ export function clean(g: Game, n: number, part = -1, urgent = false, role = 0) {
     start(worker, existing)
     return ''
   }
-  const todo = chores.map((_, i) => i).filter((i) => r.dirt[i] > 0 && (part < 0 || part === i))
-  if (!todo.length) return 'ห้องส่วนนี้สะอาดแล้ว'
   const available = stock(g)
+  const todo = chores
+    .map((_, i) => i)
+    .filter((i) => {
+      if (!r.dirt[i] || (part >= 0 && part !== i)) return false
+      if (availableOnly && i === 1) return available.linen >= service.linenPerRoom
+      if (availableOnly && i === 4) return available.kits >= service.kitsPerRoom
+      return true
+    })
+  if (!todo.length) return 'ห้องส่วนนี้สะอาดแล้ว'
   if (todo.includes(1) && available.linen < service.linenPerRoom) return 'ผ้าสะอาดไม่พอ · ส่งซักที่เมนูบริหาร'
   if (todo.includes(4) && available.kits < service.kitsPerRoom) return 'ของใช้ไม่พอ · ซื้อที่เมนูบริหาร'
   const total = todo.reduce((sum, i) => sum + r.dirt[i], 0)
@@ -960,6 +1029,7 @@ export function book(g: Game, v: Guest, n: number, agreed?: number) {
   return ''
 }
 export function serve(g: Game, v: Guest, n: number, urgent = true, role = 0) {
+  if (waitingDecision(g, v)) return 'กรุณาตอบคำถามของแขกคนนี้ก่อน'
   const person = staff(g, role)
   if (!person || !X.ready(g, person, 2)) return 'ไม่มีคนรับแขกที่สาขานี้'
   const r = getRoom(g, n)
@@ -979,6 +1049,8 @@ export function serve(g: Game, v: Guest, n: number, urgent = true, role = 0) {
 function checkIn(g: Game, v: Guest) {
   const r = getRoom(g, v.room)
   v.entryX = lobbyX(g, v)
+  if (g.growth)
+    v.elevator = Lift.reserve(g, [v.entryX, 461], Plot.target(g, r.no), partySize(v), suitcaseSpeed)
   if (v.lounge && partySize(v) > 1) v.entryGap = seatSpacing(seatedCount(loungeGuests(g)))
   delete v.lounge
   v.checkedInAt = g.time
@@ -1088,17 +1160,32 @@ export function answer(g: Game, yes: boolean) {
 export const renovationMinutes = E.renovationMinutes
 const crewSpeed = rules.movement.contractor
 const crewRoutes = new Map<string, ReturnType<typeof measurePath>[]>()
-function crewPaths({ from, to }: Crew) {
-  const key = from + '-' + to
+export function newCrew(g: Game, from: number, to: number): Crew {
+  const c: Crew = { from, to, started: g.time }
+  if (g.growth) {
+    c.origin = from ? Plot.target(g, from) : door
+    c.target = to ? Plot.target(g, to) : door
+    c.elevator = Lift.reserve(g, c.origin, c.target, 2, crewSpeed, from ? 0 : 115 / crewSpeed)
+  }
+  return c
+}
+function crewPaths({ from, to, origin, target, elevator }: Crew) {
+  const key = [from, to, origin, target, elevator].join('-')
   const cached = crewRoutes.get(key)
   if (cached) return cached
   const paths = [0, 1].map((i) => {
-    const spot = (n: number): Point => [desks[n][0] - 15 + i * 43, desks[n][1]]
+    const spot = (n: number): Point => {
+      const p = n === from ? origin : target
+      return p ? [p[0] - 9 + i * 18, p[1]] : [desks[n][0] - 15 + i * 43, desks[n][1]]
+    }
     const street: Point = [-26 - i * 44, outside[1]]
-    if (!from) return measurePath([street, doorstep, door, ...route(door, spot(to))])
+    if (!from) return measurePath([street, doorstep, door, ...Lift.via(door, spot(to), elevator)], elevator)
     const start = spot(from)
     return measurePath(
-      to ? [start, ...route(start, spot(to))] : [start, ...route(start, door), doorstep, street],
+      to
+        ? [start, ...Lift.via(start, spot(to), elevator)]
+        : [start, ...Lift.via(start, door, elevator), doorstep, street],
+      elevator,
     )
   })
   crewRoutes.set(key, paths)
@@ -1180,7 +1267,7 @@ function advanceCrew(g: Game) {
     }
   }
   const to = g.renovations.find((n) => !X.activeCrew(g, n) && !renovationWait(g, n)) ?? 0
-  if (from || to) g.crew = { from, to, started: g.time }
+  if (from || to) g.crew = newCrew(g, from, to)
 }
 
 export function blocksCleaning(g: Game, n: number) {
@@ -1227,6 +1314,14 @@ export function buy(g: Game, what: number, n = 0) {
 }
 function work(g: Game, a: Actor, dt: number) {
   const j = a.current
+  if (g.growth && a.riding) {
+    a.xy = [Lift.shaft, Lift.height(a.riding, g.time)]
+    if (g.time >= a.riding.end) {
+      delete a.riding
+      delete a.planned
+      a.path = []
+    } else return
+  }
   const takingBreak = a.role > 0 && T.resting(g, a) && X.hasFacility(g, 'break')
   if (takingBreak) {
     if (!atPoint(a.path.at(-1) ?? a.xy, staffExit)) a.path = route(a.xy, staffExit)
@@ -1239,11 +1334,24 @@ function work(g: Game, a: Actor, dt: number) {
     if (!idle(a) && !T.coveringDesk(g, a)) return
     const goBehind = a.role === 1 || a.role >= 3 || (a.role === 0 && a.energy >= 100 && availability(g).full)
     const goal = T.coveringDesk(g, a) ? desks[0] : goBehind ? staffExit : a.role === 2 ? clerkDesk : desks[0]
-    if (!atPoint(a.path.at(-1) ?? a.xy, goal)) a.path = route(a.xy, goal)
+    if (!atPoint(a.path.at(-1) ?? a.xy, goal)) {
+      if (g.growth) Lift.journey(g, a, goal, 'idle' + goal[0])
+      else a.path = route(a.xy, goal)
+    }
     if (!a.path.length) {
       if (a.role === 0 && !goBehind) a.energy = Math.min(100, a.energy + dt * ownerRules.deskRecovery)
       return
     }
+  }
+  if (g.growth && j && !takingBreak) {
+    const dest = j.privateRest
+      ? staffExit
+      : j.kind === 'serve' && a.role === 2
+        ? clerkDesk
+        : j.room && j.kind !== 'serve'
+          ? Plot.target(g, j.room, a.role === 1 ? 1 : 0)
+          : desks[0]
+    Lift.journey(g, a, dest, 'job' + j.id)
   }
   const speed =
     T.efficiency(g, a) *
@@ -1258,6 +1366,10 @@ function work(g: Game, a: Actor, dt: number) {
   }
   if (a.path.length) {
     const [x, y] = a.path[0]
+    if (g.growth && x === Lift.shaft && a.xy[0] === Lift.shaft && y !== a.xy[1]) {
+      Lift.enter(g, a, y)
+      return
+    }
     const dx = x - a.xy[0],
       dy = y - a.xy[1],
       len = Math.hypot(dx, dy)
@@ -1303,16 +1415,22 @@ function work(g: Game, a: Actor, dt: number) {
   for (const worker of g.actors) {
     if (worker.current === j) {
       if (j.kind !== 'rest') T.completed(g, worker, j.kind === 'clean' ? 1 : 2)
-      next(worker)
-    } else if (worker.held.includes(j)) worker.held = worker.held.filter((task) => task !== j)
+      if (g.growth && !worker.role && j.kind === 'serve' && T.coveringDesk(g, worker) && worker.held.length)
+        start(worker, undefined)
+      else next(worker)
+    } else if (worker.held.includes(j)) {
+      worker.held = worker.held.filter((task) => task !== j)
+      if (worker.resumeClean === j.id) delete worker.resumeClean
+    }
   }
   if (j.kind === 'serve') {
     const v = g.guests.find((o) => o.id === j.guest)
     if (v) negotiate(g, v)
-  } else {
-    note(g, j.kind === 'clean' ? 'ทำความสะอาด ' + j.room + ' แล้ว' : 'พักผ่อนเต็มที่แล้ว')
-    if (j.kind === 'clean') readyForCheckIn(g, j.room)
-  }
+  } else if (j.kind === 'clean') {
+    const remaining = getRoom(g, j.room).dirt.some(Boolean)
+    note(g, remaining ? 'เก็บห้อง ' + j.room + ' ได้บางส่วน' : 'ทำความสะอาด ' + j.room + ' แล้ว')
+    readyForCheckIn(g, j.room)
+  } else note(g, 'พักผ่อนเต็มที่แล้ว')
 }
 function report(g: Game) {
   C.archive(g)
@@ -1338,7 +1456,7 @@ function endDay(g: Game) {
   if (wage) money(g, 'ค่าแรงวันที่ ' + (day(g) - 1), -wage, day(g) - 1)
   report(g)
 }
-function autoCleanRoom(g: Game, worker: Actor) {
+function autoCleanRoom(g: Game, worker: Actor, options: Room[], assist = true) {
   // Redirect an automatic helper if another room becomes dirty. The first
   // cleaner keeps the original job, its supplies and the progress already made.
   const split =
@@ -1348,17 +1466,14 @@ function autoCleanRoom(g: Game, worker: Actor) {
     !worker.queue.length &&
     cleaners(g, worker.current).length > 1
   if (!idle(worker) && !split) return
-  const options = g.rooms.filter((r) => r.dirt.some(Boolean) && !r.stay && !blocksCleaning(g, r.no))
-  const priority = (r: Room) => waitingForRoom(g, r.no)?.lounge?.since ?? Infinity
-  options.sort((a, b) => priority(a) - priority(b))
   for (const r of options) {
     if (roomTask(g, r.no)) continue
-    if (clean(g, r.no, -1, false, workerId(worker))) continue
+    if (clean(g, r.no, -1, false, workerId(worker), !!g.growth)) continue
     if (split) next(worker)
     worker.autoCleaning = true
     return
   }
-  if (split) return
+  if (split || !assist) return
   for (const r of options) {
     const j = roomTask(g, r.no)
     if (j && canJoin(g, j, workerId(worker)) && !clean(g, r.no, -1, false, workerId(worker))) {
@@ -1500,26 +1615,49 @@ function handleOnline(g: Game, v: Guest) {
     }
   }
 }
+function automaticStaff(g: Game, role: number) {
+  return g.actors
+    .filter((a) => a.role && X.ready(g, a, role))
+    .sort((a, b) => Number(a.role !== role) - Number(b.role !== role))
+}
+export function automaticWorker(g: Game, role: number, candidates = automaticStaff(g, role)) {
+  const enabled = role === 2 ? g.autoDesk : role === 1 ? g.autoClean : true
+  return (
+    (enabled ? candidates.find(idle) : undefined) ?? (autoOwnerAvailable(g, role) ? g.actors[0] : undefined)
+  )
+}
 function automate(g: Game) {
-  const clerk =
-    g.actors.find((a) => a.role === 2 && X.ready(g, a, 2) && !a.current) ??
-    g.actors.find((a) => a.role === 2 && T.onDuty(g, a)) ??
-    g.actors.find((a) => a.role !== 0 && X.ready(g, a, 2))
-  if (g.autoClean)
-    for (const a of g.actors) if (a.role > 0 && X.ready(g, a, 1) && !T.coveringDesk(g, a)) autoCleanRoom(g, a)
-  if (g.autoHelp && clerk && !clerk.path.length && atPoint(clerk.xy, clerkDesk) && X.availableOwner(g))
-    autoCleanRoom(g, g.actors[0])
-  if (!clerk) return
+  const clerks = g.guests.length || (!g.growth && g.autoHelp) ? automaticStaff(g, 2) : []
   const waiting = [...g.guests].sort((a, b) => a.expires - b.expires)
   for (const v of waiting) {
     if (guestJob(g, v)) continue
     if (v.online && !v.booked) {
-      if (g.computer) handleOnline(g, v)
-    } else if (g.autoDesk && !clerk.current && X.ready(g, clerk, 2)) {
-      const r = allowed(g, v).sort((a, b) => C.offer(g, a, v).total - C.offer(g, b, v).total)[0]
-      if (r) serve(g, v, r.no, false, workerId(clerk))
+      if (g.computer && (clerks.length || (g.autoBook && autoOwnerAvailable(g, 2)))) handleOnline(g, v)
+      continue
     }
+    // Select again after every check-in. serve() reserves this group and its
+    // room immediately, before the next clerk considers the next group.
+    const clerk = automaticWorker(g, 2, clerks)
+    if (!clerk) continue
+    const r = allowed(g, v).sort((a, b) => C.offer(g, a, v).total - C.offer(g, b, v).total)[0]
+    if (r) serve(g, v, r.no, clerk.role === 0, workerId(clerk))
   }
+  const options = g.rooms.filter((r) => !r.stay && r.dirt.some(Boolean) && !blocksCleaning(g, r.no))
+  if (!options.length) return
+  const priority = (r: Room) => waitingForRoom(g, r.no)?.lounge?.since ?? Infinity
+  options.sort((a, b) => priority(a) - priority(b))
+  if (g.autoClean)
+    for (const a of automaticStaff(g, 1)) if (!T.coveringDesk(g, a)) autoCleanRoom(g, a, options)
+  const owner = g.actors[0],
+    mode = ownerMode(g)
+  if (mode && X.ready(g, owner, 1) && !T.coveringDesk(g, owner)) autoCleanRoom(g, owner, options, mode === 2)
+  else if (
+    !g.growth &&
+    g.autoHelp &&
+    X.availableOwner(g) &&
+    clerks.some((a) => !a.path.length && atPoint(a.xy, clerkDesk))
+  )
+    autoCleanRoom(g, owner, options)
 }
 function arrivals(g: Game) {
   const d = day(g),
@@ -1603,6 +1741,7 @@ function step(g: Game, dt: number) {
   g.report = null
   const midnight = day(g) * 1440
   g.time += dt
+  if (g.growth && !g.office) Grounds.tick(g, dt)
   if (g.time >= midnight) {
     endDay(g)
     return

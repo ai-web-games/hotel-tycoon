@@ -201,7 +201,7 @@ export function roomTools(g: Game, r: Room) {
   const n = r.no
   return (
     row(
-      'ตกแต่งและซ่อม',
+      g.growth ? 'ตรวจสภาพและซ่อม' : 'ตกแต่งและซ่อม',
       'x:design:' + n,
       X.categories[r.layout?.type ?? 0] + ' · ' + (r.layout?.items.length ?? 0) + ' ชิ้น',
     ) + row('ตั้งราคาหลายห้อง', 'x:rates:' + n, 'ทั้งชั้นหรือทั้งประเภทห้อง')
@@ -214,14 +214,16 @@ export const hireButton = (g: Game, n: number) =>
 function design(g: Game, r: Room) {
   const l = r.layout
   return (
-    (l ? grid(l) : '') +
-    row(
-      'จัดห้องใหม่',
-      'x:choose:' + r.no,
-      'ของเดิมที่ไม่ได้ใช้จะกลับเข้าคลัง',
-      '',
-      !!(M.roomTask(g, r.no) || r.build),
-    ) +
+    (!g.growth && l ? grid(l) : '') +
+    (!g.growth
+      ? row(
+          'จัดห้องใหม่',
+          'x:choose:' + r.no,
+          'ของเดิมที่ไม่ได้ใช้จะกลับเข้าคลัง',
+          '',
+          !!(M.roomTask(g, r.no) || r.build),
+        )
+      : '') +
     (l
       ? l.items
           .map((it) =>
@@ -301,11 +303,13 @@ function facilities(g: Game) {
         row(
           title,
           'x:toggle:' + i,
-          ['ต้องมีระบบจัดซื้อ', 'ต้องมีห้องซักรีด · จ้างคนซักเพื่อใช้เครื่องอัตโนมัติ', 'ต้องจ้างช่างซ่อม'][
-            i
-          ],
+          [
+            'ต้องมีระบบจัดซื้อ',
+            'ต้องมีห้องซักรีดและคนที่ช่วยงานซักได้',
+            g.growth ? 'ต้องมีเครื่องมือและคนที่ช่วยซ่อมได้' : 'ต้องจ้างช่างซ่อม',
+          ][i],
           [s.autoBuy, s.autoWash, s.autoRepair][i] ? 'เปิด' : 'ปิด',
-          ![s.system, X.hasFacility(g, 'laundry'), s.tools && M.staff(g, 3)][i],
+          ![s.system, X.hasFacility(g, 'laundry'), s.tools && (g.growth || M.staff(g, 3))][i],
         ),
       )
       .join('')
@@ -396,7 +400,9 @@ function branches(g: Game) {
       .join('') +
     (all.length >= rules.limits.maxBranches
       ? p('เปิดครบ ' + rules.limits.maxBranches + ' สาขาแล้ว')
-      : row('เปิดสาขาใหม่', 'x:new', M.numbers.length + ' ห้องและพนักงานต้อนรับ 1 คน', cash(E.branch))) +
+      : g.growth
+        ? row('ตลาดโรงแรม', 'market:buy', 'เลือกซื้อกิจการเพิ่ม')
+        : row('เปิดสาขาใหม่', 'x:new', M.numbers.length + ' ห้องและพนักงานต้อนรับ 1 คน', cash(E.branch))) +
     row('จัดการสถานะสาขานี้', 'biz:close', 'พักกิจการ · ขายสาขา') +
     row('เป้าหมายและรางวัล', 'x:goals')
   )

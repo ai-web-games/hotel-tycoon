@@ -1,3 +1,4 @@
+import { openLegacy } from './legacy.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
@@ -48,7 +49,7 @@ try {
     }
   }
   await page.goto(process.env.GAME_URL || new URL('../dist/Hotel-Tycoon.html', import.meta.url).href)
-  await page.waitForSelector('#hint:visible')
+  await openLegacy(page)
   assert.equal(await page.locator('nav button').count(), 4)
   await page.evaluate(() => document.fonts.ready)
   for (const [width, height] of [
@@ -100,16 +101,16 @@ try {
   await tap('team:edit:' + id + ':0:1', 'team:change:' + id + ':0:1:0')
   await snap('shift-today')
   await tap('team:week:' + id)
-  assert.match(await page.locator('[data-act="team:edit:' + id + ':0:1"]').innerText(), /06:00–14:00/)
+  assert.match(await page.locator('[data-act="team:edit:' + id + ':0:1"]').innerText(), /05:00–14:00/)
   await tap('team:pattern:' + id + ':1')
   await snap('shift-confirm')
   await tap('team:applyShift:' + id + ':1')
-  assert.match(await page.locator('[data-act="team:edit:' + id + ':0:1"]').innerText(), /06:00–14:00/)
-  assert.match(await page.locator('#content').innerText(), /14:00–22:00/)
+  assert.match(await page.locator('[data-act="team:edit:' + id + ':0:1"]').innerText(), /05:00–14:00/)
+  assert.match(await page.locator('#content').innerText(), /13:00–22:00/)
   await page.reload()
   await tap('team', 'team:person:' + id, 'team:week:' + id)
-  assert.match(await page.locator('[data-act="team:edit:' + id + ':0:1"]').innerText(), /06:00–14:00/)
-  assert.match(await page.locator('#content').innerText(), /14:00–22:00/)
+  assert.match(await page.locator('[data-act="team:edit:' + id + ':0:1"]').innerText(), /05:00–14:00/)
+  assert.match(await page.locator('#content').innerText(), /13:00–22:00/)
   await tap('close', 'pause', 'slots', 'slot:1', 'import:1')
   const g = M.createGame('รีสอร์ตทะเล')
   delete g.calendar

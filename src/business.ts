@@ -3,6 +3,8 @@ import type { Game, Actor, Guest, Room } from './game'
 import * as X from './world'
 import * as T from './team'
 import * as C from './calendar'
+import * as Market from './market'
+import { value as groundsValue } from './grounds'
 import { rules, economy as E } from './data'
 import config from '../data/business.json'
 export { config }
@@ -24,6 +26,8 @@ export type Archive = {
   days: C.Daily[]
 }
 export type Finance = {
+  companyName?: string
+  market?: Market.Market
   history?: Archive[]
   capital?: Game['log']
   firstWeek?: NonNullable<Game['week']>
@@ -118,6 +122,14 @@ function CName(v: { face: number; people?: number; names?: Person[] }, seed: num
 }
 export function startClosing(g: Game, mode: Business['mode']) {
   if (g.office) return 'ไม่มีโรงแรม'
+  // Preparing a closure turns away unbooked guests. Do not discard someone
+  // whose price or dates are still awaiting a decision in the folded panel.
+  if (
+    g.growth &&
+    mode !== 'open' &&
+    ((g.issue && g.issue.type !== 'wage') || g.pending?.some((p) => /^(wake|request|discount):/.test(p.key)))
+  )
+    return 'ตอบเรื่องแขกที่ค้างอยู่ก่อนหยุดรับจอง'
   const s = state(g)
   if (mode === 'paused') {
     const err = canFinish(g, false)
@@ -162,8 +174,8 @@ export function staffChange(g: Game, id: number, to?: Game) {
     T.releaseMember(g, a)
   }
   delete state(g).leave[id]
-  if (!g.actors.some((a) => a.role === 2)) g.autoBook = g.autoDesk = false
-  if (!g.actors.some((a) => a.role === 1)) g.autoClean = false
+  if (!T.staffAssigned(g, 2)) g.autoBook = g.autoDesk = false
+  if (!T.staffAssigned(g, 1)) g.autoClean = false
   return ''
 }
 export const compensation = (v: Guest) => Math.ceil(C.total(v) * config.compensationPerNight)
@@ -206,11 +218,15 @@ export function dailyCosts(g: Game) {
   if (g.business?.mode === 'paused') M.money(g, 'บำรุงรักษาสาขาที่พักกิจการ', -maintenance(g), M.day(g) - 1)
 }
 export function canFinish(g: Game, sale: boolean) {
+  if (g.growth && (g.issue || g.pending?.length)) return 'ตอบเรื่องที่ค้างอยู่ของสาขานี้ก่อน'
   if (g.company?.journey) return 'รอเจ้าของเดินทางถึงก่อน'
   if (g.reservations.length) return 'รอแขกตามยอดจอง หรือจัดการยอดจองก่อน'
   if (g.guests.length || g.rooms.some((r) => r.stay)) return 'รอแขกเช็กเอาต์ให้ครบ'
   if (M.allJobs(g).length || g.site?.repair) return 'รอให้งานค้างเสร็จก่อน'
-  if (sale && (g.renovations.length || g.crew || g.extras?.length || g.site?.laundry.length))
+  if (
+    sale &&
+    (g.renovations.length || g.crew || g.extras?.length || g.site?.laundry.length || g.grounds?.orders.length)
+  )
     return 'รอช่างและงานซักที่จ่ายเงินไว้ให้เสร็จก่อน'
   return ''
 }
@@ -231,6 +247,7 @@ export function value(g: Game) {
   )
   const assets = Math.round(
     rooms +
+      groundsValue(g) +
       items(s.inventory) +
       (g.kits + g.linen + g.dirty) * p.supplyValue +
       ((g.computer ? E.computer : 0) + (s.tools ? E.tools : 0) + (s.system ? E.purchasingSystem : 0)) *
@@ -358,6 +375,7 @@ export function sell(g: Game) {
       r.dirt.fill(0)
     })
     base.office = true
+    if (g.growth) base.growth = true
     base.time = g.time
     base.uid = g.uid
     base.money = g.money
@@ -373,10 +391,16 @@ export function sell(g: Game) {
   return ''
 }
 function replaceRoot(g: Game, b: Game) {
+  if (g.growth) {
+    b.decisionHold = g.decisionHold
+    b.folded = g.folded
+    b.paused = g.paused
+  }
   for (const k of Object.keys(g)) Reflect.deleteProperty(g, k)
   Object.assign(g, b)
 }
-export function reopen(g: Game, b: Game) {
+export function reopen(g: Game, b: Game, purchasePrice?: number) {
+  if (g.growth && (!purchasePrice || !b.growth)) throw new Error('เลือกซื้อโรงแรมจากตลาด')
   const c = company(g)
   b.absent = false
   b.company = c
@@ -386,16 +410,18 @@ export function reopen(g: Game, b: Game) {
   c.officeDays = [...(c.officeDays ?? []), ...g.calendar!.days, C.snapshot(g)]
   carry(g, b)
   replaceRoot(g, b)
-  capital(g, 'ลงทุนเปิดโรงแรมใหม่ ' + g.name, -E.branch)
+  capital(g, 'ลงทุนเปิดโรงแรมใหม่ ' + g.name, -(purchasePrice ?? E.branch))
   T.manageXP(g)
   M.note(g, 'เปิด ' + g.name + ' แล้ว')
 }
 export function offerLoan(g: Game) {
+  if (g.growth) return { amount: 0, total: 0, instalment: 0 }
   const amount = Math.max(0, E.branch + config.reopenReserve - g.money)
   const total = Math.ceil((amount * (100 + Math.round(100 * config.loanInterest))) / 100)
   return { amount, total, instalment: Math.ceil(total / config.repayDays) }
 }
 export function borrow(g: Game) {
+  if (g.growth) return 'เลือกวงเงินที่เมนูสินเชื่อ'
   if (!g.office || g.company?.loan || g.company?.workEnd) return 'ยังไม่สามารถกู้ได้'
   const { amount, total, instalment } = offerLoan(g)
   if (!amount) return 'มีเงินทุนเพียงพอแล้ว'
@@ -416,6 +442,7 @@ export function workShift(g: Game) {
   }
 }
 export function beforeClose(g: Game) {
+  if (g.growth) return Market.beforeClose(g)
   const loan = g.company?.loan
   if (!loan || loan.next > M.day(g) + 1) return
   const payment = Math.min(loan.instalment, loan.remaining)
@@ -430,6 +457,7 @@ export function afterStep(g: Game) {
 export function valid(g: Game) {
   const s = g.business,
     c = g.company
+  if (c && !Market.valid(g)) return false
   const int = (n: number) => Number.isSafeInteger(n) && n >= 0
   const amount = (n: number) => Number.isFinite(n) && Math.abs(n) <= 1e9
   if (g.office !== undefined && typeof g.office !== 'boolean') return false

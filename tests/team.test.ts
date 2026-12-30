@@ -61,16 +61,16 @@ test('facility unlock, unique same-role workers and save validation', () => {
   g.team!.members[a.id!].weekly[1][1] = -1
   assert.equal(T.validTeam(g), false)
 })
-test('Friday-only short night leaves Saturday 04–06 open until a prepaid temporary shift covers it', () => {
+test('Friday-only short night leaves Saturday 04–05 open until a prepaid temporary shift covers it', () => {
   const g = initial(),
     { n } = hire(g, 2)
   g.calendar!.opening = '2024-01-01' // Monday
   act(g, `change:${n}:4:0:2`)
   for (let i = 0; i < 2; i++) act(g, `change:${n}:4:5:5:-60`)
-  assert.deepEqual(T.gaps(g, 2, 5).at(-1), [1320, 1440])
-  assert.match(T.teamScreen(g, 'team:gaps:2')[1], /เสาร์ 04:00–06:00/)
-  assert.equal(act(g, 'temp:2:5:1320:120').error, undefined)
-  assert.equal(g.money, 19800)
+  assert.deepEqual(T.gaps(g, 2, 5).at(-1), [1320, 1380])
+  assert.match(T.teamScreen(g, 'team:gaps:2')[1], /เสาร์ 04:00–05:00/)
+  assert.equal(act(g, 'temp:2:5:1320:60').error, undefined)
+  assert.equal(g.money, 19900)
   assert.deepEqual(T.gaps(g, 2, 5), T.gaps(g, 2, 12))
   assert.equal(T.gaps(g, 2, 12).at(-1)![1], 1230)
   g.time = 1440 * 5

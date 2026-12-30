@@ -293,15 +293,17 @@ function assets(g: Game) {
         )
       : '') +
     (g.office
-      ? item('ทุนเปิดโรงแรม', cash(E.branch)) +
+      ? (g.growth
+          ? btn('ตลาดโรงแรม', 'market:buy') + btn('สินเชื่อบริษัท', 'market:loans')
+          : item('ทุนเปิดโรงแรม', cash(E.branch))) +
         (c?.workEnd
           ? p('กำลังรับจ้าง · อีก ' + Math.ceil(c.workEnd - g.time) + ' นาที ปิดเมนูเพื่อเดินเวลา')
-          : btn('เปิดโรงแรมใหม่', 'x:new', true, g.money < E.branch) +
+          : (g.growth ? '' : btn('เปิดโรงแรมใหม่', 'x:new', true, g.money < E.branch)) +
             btn(
               'รับงาน ' + M.durationText(B.config.officeShiftMinutes) + ' · ' + cash(B.config.officeShiftPay),
               'do:shift',
             ) +
-            (!loan && offer.amount
+            (!g.growth && !loan && offer.amount
               ? h('เงินกู้เปิดกิจการ') +
                 item('เงินต้นรวมทุนสำรอง', cash(offer.amount)) +
                 item(
@@ -420,7 +422,7 @@ export function panel(g: Game, cmd: string): [string, string] {
           (X.branches(g).length === 1
             ? p(
                 'สาขาสุดท้าย · หลังขายจะเข้าสำนักงานเจ้าของกิจการ' +
-                  (balance < E.branch
+                  (!g.growth && balance < E.branch
                     ? ' ต้องหาเงินเพิ่มอีก  ' + cash(E.branch - balance) + ' เลือกรับงานหรือกู้เงินได้'
                     : ''),
               )

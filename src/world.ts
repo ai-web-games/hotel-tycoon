@@ -17,10 +17,13 @@ import {
 } from './data'
 const { service, policies, owner: rest, showcase: sample } = rules
 export const categories = roomTypes.map((r) => r.name)
+import * as Plot from './plot'
+import * as Lift from './lift'
+import grid from '../data/building.json'
 export const furniture = stockItems.map((r) => r.name)
 export const prices = stockItems.map((r) => r.price)
 export type Piece = { kind: number; pos: number; hp: number }
-export type Layout = { type: number; wide: boolean; items: Piece[] }
+export type Layout = { slot?: number; span?: number; type: number; wide: boolean; items: Piece[] }
 export type Order = {
   floor: boolean
   cost: number
@@ -38,7 +41,7 @@ export type Alert = {
   at: number
   amount?: number
 }
-type Laundry = { count: number; due: number; inside: boolean }
+type Laundry = { count: number; due: number; inside: boolean; who?: number }
 type Travel = { from: number; to: number; end: number }
 export type Company = B.Finance & { others: Game[]; journey?: Travel; awards: number[]; goals: number[] }
 export type Site = {
@@ -199,6 +202,7 @@ export function finalizeReports(g: Game) {
   }
 }
 export function openBranch(g: Game, name: string, location = 0) {
+  if (g.growth) return 'เลือกซื้อโรงแรมจากตลาด'
   if (g.company?.workEnd) return 'รอจบกะรับจ้างก่อน'
   if (!C.config.locations[location]) return 'เลือกทำเล'
   if (branches(g).length >= rules.limits.maxBranches) return 'จำนวนสาขาเต็มแล้ว'
@@ -244,11 +248,15 @@ export function switchView(g: Game, id: number) {
   const b = c.others[index],
     prior = { ...g }
   delete prior.company
+  delete prior.decisionHold
+  delete prior.folded
+  const hold = g.decisionHold,
+    folded = g.folded
   const clear = (o: Game) => {
     for (const k of Object.keys(o)) Reflect.deleteProperty(o, k)
   }
   clear(g)
-  Object.assign(g, b, { company: c })
+  Object.assign(g, b, { company: c, decisionHold: hold, folded })
   c.others[index] = prior
   M.note(g, 'กำลังดู ' + g.name)
   return ''
@@ -351,7 +359,7 @@ export function hireCrew(g: Game, n: number) {
     return 'งานนี้ยังไม่พร้อมให้ช่างเริ่ม'
   if (g.money < E.additionalCrew) return 'เงินไม่พอจ้างทีมเพิ่ม'
   M.money(g, 'ช่างเสริม ' + n, -E.additionalCrew)
-  ;(g.extras ??= []).push({ from: 0, to: n, started: g.time })
+  ;(g.extras ??= []).push(M.newCrew(g, 0, n))
   return ''
 }
 export function advanceExtras(g: Game) {
@@ -365,9 +373,7 @@ export function advanceExtras(g: Game) {
     g.renovations = g.renovations.filter((n) => n !== c.to)
     B.migrateRoom(g, M.getRoom(g, c.to))
     M.note(g, 'ทีมเสริมทำห้อง ' + c.to + ' เสร็จแล้ว')
-    c.from = c.to
-    c.to = 0
-    c.started = g.time
+    Object.assign(c, M.newCrew(g, c.to, 0))
   }
 }
 export const furnished = (r: Room) => !r.build && r.layout?.type !== 6
@@ -375,7 +381,7 @@ export const rentable = (r: Room) => furnished(r) && (!r.layout || r.layout.type
 export const ownerRoom = (r: Room) => !r.build && r.layout?.type === 3
 export const layoutCapacity = (layout: Layout) =>
   Math.min(
-    rules.limits.maxGuestsPerRoom,
+    layout.span ? grid.beds[layout.span] : rules.limits.maxGuestsPerRoom,
     layout.items.reduce((n, item) => n + stockItems[item.kind].seats, 0),
   )
 export const capacity = (r: Room) => (r.layout ? layoutCapacity(r.layout) : rules.limits.maxGuestsPerRoom)
@@ -414,7 +420,7 @@ export function estimate(r: Room) {
     Math.round(
       (E.roomBase +
         Math.min(E.floorBonusCap, floorNo(r.no)) * E.floorBonus +
-        (l.wide ? E.wideBonus : 0) +
+        (l.span ? grid.rates[l.span] : l.wide ? E.wideBonus : 0) +
         add +
         (r.upgraded ? E.renovationIncrease : 0)) /
         E.rateRounding,
@@ -427,13 +433,14 @@ function existingItems(r?: Room) {
 }
 export function quote(g: Game, n: number, l: Layout) {
   const old = M.getRoom(g, n)
-  const pool = [...(g.site?.inventory ?? []), ...existingItems(old)]
+  const pool = [...(g.site?.inventory ?? []), ...(old ? existingItems(old) : [])]
   const used: Piece[] = []
   let shopping = 0
   const items = l.items.map((it) => {
-    const pick = pool
-      .filter((p) => p.kind === it.kind && p.hp >= minCondition[l.type])
-      .sort((a, b) => a.hp - b.hp)[0]
+    const keep = g.growth ? old?.layout?.items.find((p) => p.kind === it.kind && pool.includes(p)) : undefined
+    const pick =
+      keep ??
+      pool.filter((p) => p.kind === it.kind && p.hp >= minCondition[l.type]).sort((a, b) => a.hp - b.hp)[0]
     if (pick) {
       pool.splice(pool.indexOf(pick), 1)
       used.push(pick)
@@ -443,7 +450,15 @@ export function quote(g: Game, n: number, l: Layout) {
   const floor = floorNo(n) > (g.site?.floor ?? 3)
   const construction =
     (floor ? E.floor : 0) +
-    (l.type === 6 ? 0 : old && old.layout?.type !== 6 ? E.refit : l.wide ? E.wholeRoom : E.halfRoom)
+    (l.type === 6 || Plot.lightEdit(old, l)
+      ? 0
+      : old && old.layout?.type !== 6
+        ? E.refit
+        : l.span
+          ? grid.prices[l.span]
+          : l.wide
+            ? E.wholeRoom
+            : E.halfRoom)
   const layout = { ...l, items }
   const cost = shopping + construction
   return {
@@ -477,21 +492,44 @@ export function order(g: Game, n: number, l: Layout) {
     s = state(g),
     q = quote(g, n, l)
   if (!old && floorNo(n) > rules.limits.maxFloors) return 'สร้างได้สูงสุด ' + rules.limits.maxFloors + ' ชั้น'
-  if (
-    !Number.isInteger(n) ||
-    !validLayout(l) ||
-    !M.desks[n] ||
-    (!old && n % 100 === 2 && !M.getRoom(g, n - 1))
-  )
-    return 'แบบห้องไม่ถูกต้อง'
-  if (
-    floorNo(n) > s.floor + 1 ||
-    ((!old || old.layout?.type === 6) && !vacant(g, n, l.wide)) ||
-    (old && old.layout?.type !== 6 && l.wide !== (old.layout?.wide ?? n === 201)) ||
-    old?.build ||
-    g.renovations.includes(n)
-  )
-    return 'พื้นที่นี้ไม่ว่าง'
+  if (g.growth) {
+    const f = floorNo(n)
+    if (
+      !Number.isSafeInteger(n) ||
+      !validLayout(l) ||
+      f < 2 ||
+      f > s.floor + 1 ||
+      n % 100 < 1 ||
+      n % 100 > grid.cells ||
+      old?.build ||
+      g.renovations.includes(n) ||
+      (!old && Plot.roomNo(g, f) !== n)
+    )
+      return 'พื้นที่นี้ไม่ว่าง'
+    if (
+      l.type !== 6 &&
+      (l.type > 2 ||
+        !Plot.fits(g, f, l.slot!, l.span!, n) ||
+        (old?.layout && old.layout.type !== 6 && (old.layout.slot !== l.slot || old.layout.span !== l.span)))
+    )
+      return 'พื้นที่ติดกันไม่พอ'
+  } else {
+    if (
+      !Number.isInteger(n) ||
+      !validLayout(l) ||
+      !M.desks[n] ||
+      (!old && n % 100 === 2 && !M.getRoom(g, n - 1))
+    )
+      return 'แบบห้องไม่ถูกต้อง'
+    if (
+      floorNo(n) > s.floor + 1 ||
+      ((!old || old.layout?.type === 6) && !vacant(g, n, l.wide)) ||
+      (old && old.layout?.type !== 6 && l.wide !== (old.layout?.wide ?? n === 201)) ||
+      old?.build ||
+      g.renovations.includes(n)
+    )
+      return 'พื้นที่นี้ไม่ว่าง'
+  }
   if ((q.floor && n % 100 !== 1) || g.rooms.some((o) => o.build?.floor && floorNo(o.no) <= floorNo(n)))
     return 'รอช่างต่อชั้นให้เสร็จก่อน'
   if (
@@ -517,6 +555,14 @@ export function order(g: Game, n: number, l: Layout) {
       upgraded: false,
     } as Room)
   if (!old) g.rooms.push(r)
+  if (g.growth && Plot.lightEdit(old, l)) {
+    s.inventory = q.pool
+    r.layout = q.layout
+    if (!r.custom) r.rate = clampRate(q.estimated)
+    if (q.cost) M.money(g, 'ตกแต่งห้อง ' + n, -q.cost)
+    T.manageXP(g)
+    return ''
+  }
   const used = q.used.filter((p) => s.inventory.includes(p))
   s.inventory = s.inventory.filter((p) => !used.includes(p))
   r.build = { floor: q.floor, cost: q.cost, minutes: q.minutes, layout: q.layout, used, existing: !!old }
@@ -598,6 +644,8 @@ export function receipt(p: Piece) {
   return Math.floor((prices[p.kind] * E.resaleRatio * p.hp) / 100)
 }
 export const repairPrice = (p: Piece) => Math.ceil((prices[p.kind] * (100 - p.hp) * E.repairRatio) / 100)
+const repairCost = (p: Piece, a: Actor) =>
+  a.role ? repairPrice(p) : Math.ceil(repairPrice(p) * E.ownerRepairRatio)
 export function warehouse(g: Game, index: number, sell: boolean) {
   const s = state(g),
     p = s.inventory[index]
@@ -613,7 +661,15 @@ export function warehouse(g: Game, index: number, sell: boolean) {
   }
   return ''
 }
-export const repairing = (g: Game, a: Actor) => g.site?.repair?.who === M.workerId(a)
+const canRepair = (g: Game, a: Actor) => T.onDuty(g, a) && (!g.growth || !a.role || T.canHelp(g, a, 3))
+export const repairing = (g: Game, a: Actor) =>
+  g.site?.repair?.who === M.workerId(a) && (!g.growth || canRepair(g, a))
+function routeRepair(g: Game, a: Actor, n: number) {
+  if (g.growth) {
+    delete a.planned
+    Lift.journey(g, a, Plot.target(g, n), 'repair' + n)
+  } else a.path = M.route(a.xy, M.desks[n])
+}
 export function fix(g: Game, n: number, pos: number, tech?: Actor) {
   const s = state(g),
     r = M.getRoom(g, n),
@@ -630,12 +686,12 @@ export function fix(g: Game, n: number, pos: number, tech?: Actor) {
     g.renovations.includes(n)
   )
     return 'ห้องหรือช่างยังไม่ว่าง'
-  if (a.current || !T.onDuty(g, a) || (!a.role && g.absent)) return 'รอให้ผู้ซ่อมว่างก่อน'
-  const cost = tech ? repairPrice(item) : Math.ceil(repairPrice(item) * E.ownerRepairRatio)
+  if (a.current || !canRepair(g, a)) return 'รอให้ผู้ซ่อมว่างก่อน'
+  const cost = repairCost(item, a)
   if (cost > g.money) return 'เงินไม่พอซ่อม'
   M.money(g, 'ซ่อม ' + furniture[item.kind] + ' ห้อง ' + n, -cost)
   s.repair = { room: n, pos, who: M.workerId(a), done: 0, cost }
-  a.path = M.route(a.xy, M.desks[n])
+  routeRepair(g, a, n)
   return ''
 }
 export function need(g: Game) {
@@ -656,7 +712,7 @@ export function need(g: Game) {
   const want = Math.max(0, soon.length * service.linenPerRoom + s.reserve - clean - back)
   return { booked: soon.length, clean, back, want, by }
 }
-export function wash(g: Game, count: number, inside: boolean) {
+export function wash(g: Game, count: number, inside: boolean, worker?: Actor) {
   const s = state(g)
   if (count < 1 || !Number.isInteger(count) || g.dirty < count) return 'ไม่มีผ้าพอสำหรับรอบนี้'
   if (inside && count > service.washLoad) return 'ซักได้รอบละ ' + service.washLoad + ' ชุด'
@@ -669,6 +725,7 @@ export function wash(g: Game, count: number, inside: boolean) {
   s.laundry.push({
     count,
     inside,
+    who: inside && worker ? M.workerId(worker) : undefined,
     due:
       g.time +
       (inside
@@ -722,6 +779,19 @@ function runAuto(
     s.blocked.push(code)
   }
 }
+function repairWorker(g: Game) {
+  const a = M.automaticWorker(g, 3)
+  // Operations run before check-in. Do not tie up the only receptionist
+  // on a repair while a group needs the counter.
+  if (
+    g.growth &&
+    a &&
+    (!a.role || a.role === 2) &&
+    g.guests.some((v) => (!v.online || v.booked) && !M.guestJob(g, v))
+  )
+    return
+  return a
+}
 function automatic(g: Game, approval?: Alert) {
   const s = state(g)
   const urgent =
@@ -743,7 +813,7 @@ function automatic(g: Game, approval?: Alert) {
     })
   }
   if (s.autoWash && hasFacility(g, 'laundry') && g.dirty > 0) {
-    const a = g.actors.find((a) => a.role && ready(g, a, 4) && !a.current)
+    const a = M.automaticWorker(g, 4)
     if (
       !approval &&
       a &&
@@ -751,19 +821,26 @@ function automatic(g: Game, approval?: Alert) {
       g.time + service.inHouseWashMinutes <= need(g).by
     ) {
       const count = Math.min(g.dirty, service.washLoad)
-      if (budgetLeft(g) >= count * E.inHouseWash) wash(g, count, true)
+      if (budgetLeft(g) >= count * E.inHouseWash) wash(g, count, true, a)
     }
     const n = Math.min(g.dirty, need(g).want)
     if (n) auto('auto:2', E.outsourcedWash * n, () => wash(g, n, false))
   }
   if (s.autoRepair && s.tools && !s.repair) {
-    const tech = g.actors.find((a) => a.role && !a.current && ready(g, a, 3))
+    const tech = repairWorker(g)
     if (tech)
       for (const r of g.rooms) {
-        if (r.build || r.stay || M.roomTask(g, r.no) || g.renovations.includes(r.no)) continue
+        if (
+          r.build ||
+          r.stay ||
+          M.roomTask(g, r.no) ||
+          g.renovations.includes(r.no) ||
+          g.guests.some((v) => v.room === r.no)
+        )
+          continue
         const p = r.layout?.items.find((it) => it.hp < s.threshold)
         if (p) {
-          auto('auto:0:' + r.no + ':' + p.pos, repairPrice(p), () => fix(g, r.no, p.pos, tech))
+          auto('auto:0:' + r.no + ':' + p.pos, repairCost(p, tech), () => fix(g, r.no, p.pos, tech))
           break
         }
       }
@@ -780,7 +857,9 @@ export function inNight(g: Game) {
 export function afterWalk(g: Game, v: Guest) {
   const s = g.site
   if (!s || !s.night || !inNight(g)) return
-  if (g.autoDesk && g.actors.some((a) => a.role === 2 && T.onDuty(g, a))) return
+  if (M.automaticWorker(g, 2)) return
+  if (g.growth && (!availableOwner(g) || g.actors[0].current?.kind === 'serve'))
+    return notice(g, 1, 'มีแขกกลางคืนรอคนรับที่เคาน์เตอร์')
   if (s.wake === 2 || (s.wake === 1 && v.booked))
     raise(
       g,
@@ -832,7 +911,8 @@ export function operations(g: Game, dt: number, paused = false) {
     if (l.due <= g.time) {
       g.linen += l.count
       if (l.inside) {
-        const a = g.actors.find((a) => a.role && ready(g, a, 4)) ?? (!g.absent ? g.actors[0] : null)
+        const a =
+          l.who === undefined ? M.automaticWorker(g, 4) : g.actors.find((a) => M.workerId(a) === l.who)
         if (a) T.completed(g, a, 4)
       }
       notice(g, 2, 'ได้ผ้าสะอาด ' + l.count + ' ชุด')
@@ -841,13 +921,21 @@ export function operations(g: Game, dt: number, paused = false) {
   if (paused) return
   const job = s.repair
   if (job) {
-    const a = g.actors.find((a) => M.workerId(a) === job.who)
+    let a = g.actors.find((a) => M.workerId(a) === job.who)
+    if (g.growth && (!a || !canRepair(g, a) || a.current)) {
+      const next = repairWorker(g)
+      if (next) {
+        job.who = M.workerId(next)
+        routeRepair(g, next, job.room)
+        a = next
+      }
+    }
     if (!a) {
       delete s.repair
       M.money(g, 'ยกเลิกงานซ่อม', job.cost)
-    } else if (!a.path.length && !a.current && T.onDuty(g, a)) {
-      const dest = M.desks[job.room]
-      if (a.xy[0] !== dest[0] || a.xy[1] !== dest[1]) a.path = M.route(a.xy, dest)
+    } else if (!a.path.length && !a.current && canRepair(g, a)) {
+      const dest = g.growth ? Plot.target(g, job.room) : M.desks[job.room]
+      if (a.xy[0] !== dest[0] || a.xy[1] !== dest[1]) routeRepair(g, a, job.room)
       else if ((job.done += dt * T.efficiency(g, a)) >= service.repairMinutes) {
         const p = M.getRoom(g, job.room).layout!.items.find((p) => p.pos === job.pos)!
         p.hp = 100
@@ -949,7 +1037,13 @@ export function validate(g: Game) {
       s.floor < 3 ||
       !s.inventory.every(validPiece) ||
       !s.plans.every(validLayout) ||
-      !s.laundry.every((l) => int(l.count) && Number.isFinite(l.due) && typeof l.inside === 'boolean')
+      !s.laundry.every(
+        (l) =>
+          int(l.count) &&
+          Number.isFinite(l.due) &&
+          typeof l.inside === 'boolean' &&
+          (l.who === undefined || (l.inside && int(l.who))),
+      )
     )
       return false
     if (
@@ -1022,6 +1116,10 @@ export function validate(g: Game) {
           !g.renovations.includes(r.no)))
     )
       return false
+    if (g.growth && !g.office) {
+      if (!Plot.validRoom(g, r, (s?.floor ?? 3) + (r.build?.floor ? 1 : 0))) return false
+      continue
+    }
     if (
       i >= 3 &&
       (!s ||

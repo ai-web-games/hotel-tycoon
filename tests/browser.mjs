@@ -1,3 +1,4 @@
+import { openLegacy } from './legacy.mjs'
 import { ensureNames } from '../src/identity.ts'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -48,7 +49,7 @@ try {
     await act('slots')
   }
   await p.goto(url)
-  await p.waitForSelector('#hint:visible')
+  await openLegacy(p)
   await p.waitForTimeout(350)
   await snap('hotel')
   assert.equal(await p.evaluate(() => innerWidth), 390)
@@ -87,7 +88,8 @@ try {
   assert.equal(data.state.history.length, 1)
   await act('slots')
   await act('slot:1')
-  await act('new:1')
+  await upload(1, pack(createGame()))
+  await act('install:1')
   assert.equal(await money(), '฿1,450')
   await openSlots()
   await act('slot:2')

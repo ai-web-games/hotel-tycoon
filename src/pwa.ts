@@ -53,25 +53,34 @@ export function start(refresh: () => void) {
   }
   navigator.serviceWorker.addEventListener('controllerchange', check)
   check()
-  navigator.serviceWorker
-    .register(script, { scope: './', updateViaCache: 'none' })
-    .then((reg) => {
-      const watch = () => {
-        const worker = reg.installing
-        if (!worker) return
-        worker.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && reg.active) updating = true
-          if (worker.state === 'redundant' && !reg.active) status = 'failed'
+  const register = () =>
+    navigator.serviceWorker
+      .register(script, { scope: './', updateViaCache: 'none' })
+      .then((reg) => {
+        const watch = () => {
+          const worker = reg.installing
+          if (!worker) return
+          worker.addEventListener('statechange', () => {
+            updating = !!reg.waiting && !!reg.active && reg.waiting !== reg.active
+            if (worker.state === 'redundant' && !reg.active) status = 'failed'
+            check()
+          })
+        }
+        updating = !!reg.waiting && !!reg.active
+        reg.addEventListener('updatefound', watch)
+        reg.waiting?.addEventListener('statechange', () => {
+          updating = !!reg.waiting && !!reg.active && reg.waiting !== reg.active
           check()
         })
-      }
-      updating = !!reg.waiting && !!reg.active
-      reg.addEventListener('updatefound', watch)
-      watch()
-      check()
-    })
-    .catch(() => {
-      if (status !== 'ready') status = 'failed'
-      refresh()
-    })
+        watch()
+        check()
+      })
+      .catch(() => {
+        if (status !== 'ready') status = 'failed'
+        refresh()
+      })
+  // A cached cold start is already controlled. Refresh the worker once the
+  // network returns, keeping the offline status accurate in the meantime.
+  if (navigator.onLine || status !== 'ready') void register()
+  else window.addEventListener('online', register, { once: true })
 }

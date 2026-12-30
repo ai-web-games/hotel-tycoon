@@ -340,6 +340,7 @@ const gradients =
   <pattern id="cane" patternUnits="userSpaceOnUse" width="4" height="4"><rect width="4" height="4" fill="#efad58"/><path d="M0 0L4 4M0 4L4 0" stroke="#bb6a30" stroke-width=".7"/></pattern>
   <pattern id="plank" patternUnits="userSpaceOnUse" width="42" height="8"><rect width="42" height="8" fill="#ce8144"/><path d="M0 0H42M0 4H42M16 0V4M32 4V8" stroke="#99522d" stroke-width=".7"/></pattern>`
 
+export { stairs, lobby, roof, counter, crossbar, windowPane, hanging, palm, bed, gradients }
 export const building = `<svg id="inn" viewBox="0 0 390 500" preserveAspectRatio="none" aria-hidden="true">
 <defs>${gradients}</defs>
 <g class="night-window">${many(26, (i) => circ((i * 73) % 390, (i * 41) % 70, i % 4 ? 0.75 : 1.25, '#fff5d5'))}</g>

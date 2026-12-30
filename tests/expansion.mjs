@@ -1,7 +1,9 @@
+import { openLegacy } from './legacy.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { readFile, mkdir } from 'node:fs/promises'
 import { createGame, tick, buy } from '../src/game.ts'
+import { showcase } from '../src/world.ts'
 import { pack } from '../src/storage.ts'
 const url = process.env.GAME_URL || new URL('../dist/Hotel-Tycoon.html', import.meta.url).href
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
@@ -47,7 +49,7 @@ try {
     await act('slots')
   }
   await p.goto(url)
-  await p.waitForSelector('#hint:visible')
+  await openLegacy(p)
   await p.waitForTimeout(350)
   const install = async (state) => {
     await openSlots()
@@ -109,7 +111,9 @@ try {
   await p.reload()
   await p.waitForTimeout(500)
   assert.match(await p.locator('#branchStrip').innerText(), /สาขา 2/)
-  await chain('pause', 'slots', 'slot:2', 'sample:2')
+  await chain('pause', 'slots', 'slot:2')
+  await upload(2, pack(showcase('ริมทะเล')))
+  await act('install:2')
   await p.waitForTimeout(420)
   assert.equal(await p.locator('#chip402').count(), 1)
   await chain('floors:1')

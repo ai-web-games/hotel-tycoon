@@ -1,0 +1,53 @@
+{
+  "levels": [
+    { "name": "ง่าย", "funds": 17000 },
+    { "name": "ปกติ", "funds": 15000 },
+    { "name": "ยาก", "funds": 12000 }
+  ],
+  "rotationDays": 1,
+  "locations": [
+    ["บ้านริมเล", "ลมทะเล", "อ่าวตะวัน", "หาดทรายขาว", "เกาะแก้ว"],
+    ["ชานเขา", "ม่านหมอก", "ภูผา", "ระเบียงดาว", "สนสองใบ"],
+    ["ซิตี้อินน์", "ชานเมือง", "บ้านสาทร", "เพลินนคร", "วังใหม่"]
+  ],
+  "rooms": [
+    { "no": 201, "slot": 1, "span": 3 },
+    { "no": 301, "slot": 1, "span": 2 },
+    { "no": 302, "slot": 3, "span": 2 },
+    { "no": 401, "slot": 1, "span": 5 }
+  ],
+  "tiers": [
+    [
+      { "price": 9000, "rooms": [0, 0], "computer": false, "staff": [], "services": [], "lift": 0 },
+      { "price": 9600, "rooms": [1, 0], "computer": false, "staff": [], "services": [], "lift": 0 }
+    ],
+    [
+      { "price": 11000, "rooms": [0, 0, 0], "computer": false, "staff": [], "services": [], "lift": 0 },
+      { "price": 11600, "rooms": [2, 0, 0], "computer": false, "staff": [1], "services": [], "lift": 0 }
+    ],
+    [
+      { "price": 13000, "rooms": [1, 0, 0], "computer": true, "staff": [], "services": [], "lift": 0 },
+      { "price": 14300, "rooms": [2, 1, 0], "computer": true, "staff": [2], "services": [2], "lift": 0 }
+    ]
+  ],
+  "premium": [
+    { "price": 22900, "rooms": [1, 0, 1, 2], "computer": true, "staff": [2, 1], "services": [0, 2], "lift": 1 },
+    { "price": 19100, "rooms": [2, 0, 0, 1], "computer": true, "staff": [2], "services": [5], "lift": 0 }
+  ],
+  "loans": {
+    "terms": [7, 14, 30],
+    "minAmount": 100,
+    "baseLimit": 6000,
+    "maxLimit": 500000,
+    "assetsFactor": 0.65,
+    "incomeFactor": 2,
+    "incomeDays": 7,
+    "ratingBonus": 1000,
+    "baseRateBps": 500,
+    "ratingCutBps": 50,
+    "lateRateBps": 100,
+    "creditLoss": 5,
+    "creditRecovery": 1,
+    "restructureDays": 30
+  }
+}

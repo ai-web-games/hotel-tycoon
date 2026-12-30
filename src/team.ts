@@ -192,7 +192,11 @@ function activate(g: Game) {
   return t
 }
 export const enabled = (g: Game) => g.team?.active === true
+export function staffAssigned(g: Game, role: number) {
+  return g.actors.some((a) => a.role === role || (a.role && g.team?.members[id(a)]?.help[role]))
+}
 export function ownerMove(from: Game, to: Game) {
+  if (from.growth) to.ownerMode = M.ownerMode(from)
   const xp = member(from, from.actors[0]).xp
   member(to, to.actors[0]).xp = [...xp]
 }
@@ -218,7 +222,7 @@ export function completed(g: Game, a: Actor, s: number) {
 export function efficiency(g: Game, a: Actor) {
   if (!enabled(g)) return 1
   const p = member(g, a),
-    s = a.current ? skill(a.current) : a.role
+    s = a.current ? skill(a.current) : g.site?.repair?.who === id(a) ? 3 : a.role
   return (
     (1 +
       (s ? level(p.xp[s]) * growth.perLevel : 0) +
@@ -230,9 +234,21 @@ export function efficiency(g: Game, a: Actor) {
 function shift(p: Member, d: number): Shift {
   return p.dates[d] ?? p.weekly[wd(d)]
 }
-function stationed(g: Game, p: Member) {
-  const [from, len] = shift(p, M.day(g)),
+const earliestStart = -60
+// The morning shift starts before the 06:00 accounting boundary. Its date,
+// day off and any one-day overrides all belong to the incoming roster.
+function dutyDay(g: Game, p: Member) {
+  const d = M.day(g),
     now = g.time % 1440
+  if (now < 1440 + earliestStart) return d
+  const [from, len] = shift(p, d)
+  if (now >= from && now < from + len) return d
+  return d + 1
+}
+function stationed(g: Game, p: Member) {
+  const d = dutyDay(g, p),
+    [from, len] = shift(p, d),
+    now = g.time - (d - 1) * 1440
   return now >= from && now < from + len && g.time >= p.restUntil && (!p.until || g.time < p.until)
 }
 const critical = (a: Actor, p: Member) =>
@@ -267,13 +283,18 @@ export function gaps(g: Game, r: number, d: number) {
   const intervals: number[][] = []
   for (const a of g.actors) {
     if (a.role !== r) continue
-    const p = readMember(g, a),
-      [start, len, after] = shift(p, d)
-    if (!len) continue
-    if (after >= 0 && after < len) {
-      intervals.push([start, start + after])
-      if (after + breakMinutes < len) intervals.push([start + after + breakMinutes, start + len])
-    } else intervals.push([start, start + len])
+    const p = readMember(g, a)
+    if (p.departing) continue
+    for (const date of [d, d + 1]) {
+      const [from, len, after] = shift(p, date)
+      const start = from + (date - d) * 1440,
+        end = Math.min(1440, start + len)
+      if (!len || start >= end) continue
+      if (after >= 0 && after < len) {
+        intervals.push([start, Math.min(start + after, end)])
+        intervals.push([start + after + breakMinutes, end])
+      } else intervals.push([start, end])
+    }
   }
   const holes: number[][] = []
   let end = 0
@@ -315,7 +336,9 @@ function hire(
     ![d, start, len, rate].every(Number.isInteger) ||
     d < M.day(g) ||
     d > M.day(g) + shifts.advanceDays ||
-    start < 0 ||
+    start < earliestStart ||
+    (start < 0 && start + len <= 0) ||
+    len > 1440 ||
     start + len > 1440 ||
     len < 0
   )
@@ -341,8 +364,9 @@ function hire(
     p.wage = offer.wage
     p.workdayPay = true
     // Saves index the template by hotel day, so rotating only the labels keeps older shifts intact.
-    p.weekly = p.weekly.map((_, index) =>
-      [...presets[offer.off.includes(weekday(g, index + 1)) ? 3 : offer.shift]])
+    p.weekly = p.weekly.map((_, index) => [
+      ...presets[offer.off.includes(weekday(g, index + 1)) ? 3 : offer.shift],
+    ])
     // An elapsed shift is skipped only on the signing date, including at its exact end.
     const [from, span] = shift(p, d)
     if (span && g.time % 1440 >= from + span) p.dates[d] = [...presets[3]]
@@ -350,14 +374,16 @@ function hire(
     p.xp[r] = ((p.name - 1) % 2) * growth.xpPerLevel
     if (rate < expected(a, p) - pay.offerBelow || rate > pay.maximum || rate < pay.minimum) return
     p.wage = rate
-    p.weekly = p.weekly.map(() => [Math.min(1440 - presets[0][1], start), presets[0][1], presets[0][2]])
+    p.weekly = p.weekly.map(() =>
+      start === 0 ? [...presets[0]] : [Math.min(1440 - presets[0][1], start), presets[0][1], presets[0][2]],
+    )
   }
   const t = activate(g)
+  if (r === 1 && !staffAssigned(g, 1)) g.autoClean = true
+  if (r === 2 && !staffAssigned(g, 2)) g.autoDesk = true
   g.seq++
   g.actors.push(a)
   t.members[id(a)] = p
-  if (r === 1) g.autoClean = true
-  if (r === 2) g.autoDesk = true
   log(g, p, 'เริ่มงาน' + M.roles[r])
   manageXP(g)
   return a
@@ -371,11 +397,12 @@ function release(g: Game, p: Member) {
 const arrived = (b: Actor, r: number) => r !== 2 || (b.xy[1] === 461 && Math.abs(b.xy[0] - 196) <= 35)
 function canCover(g: Game, b: Actor, r: number, minutes: number) {
   if (!onDuty(g, b) || g.site?.repair?.who === id(b) || (b.current && skill(b.current) !== r)) return false
-  if (!b.role) return true
+  if (!b.role) return !g.growth || M.ownerMode(g) > 0
   const q = member(g, b),
-    [from, len] = shift(q, M.day(g))
+    d = dutyDay(g, q),
+    [from, len] = shift(q, d)
   if (critical(b, q) || !canHelp(g, b, r) || q.delayed >= 0) return false
-  const left = q.until ? q.until - g.time : from + len - (g.time % 1440)
+  const left = (q.until || (d - 1) * 1440 + from + len) - g.time
   const available = b.role === r ? left : Math.min(left, q.limit - q.helped)
   return (
     !(r !== b.role && team(g).post[b.role]) &&
@@ -419,6 +446,7 @@ function clearOT(p: Member) {
   p.reserve = p.otJob = p.exceeded = 0
 }
 function detach(a: Actor, j: Job) {
+  if (a.resumeClean === j.id) delete a.resumeClean
   if (a.current === j) M.next(a)
   else {
     a.held = a.held.filter((x) => x !== j)
@@ -428,27 +456,37 @@ function detach(a: Actor, j: Job) {
 function handoff(g: Game, a: Actor, j: Job, b: Actor) {
   const p = member(g, a)
   if (!b.role && !M.availableOwner(g)) return
+  const automatic = (a.current === j && a.autoCleaning) || a.resumeClean === j.id
   if (p.waiting) p.waiting = p.waiting.filter((x) => x !== j.id)
   if (p.otJob === j.id) clearOT(p)
   p.blocked = 0
   detach(a, j)
   if (!g.actors.some((c) => M.jobs(c).includes(j))) {
     M.assign(b, j, b.role === 0 && urgent(g, j) && b.current?.kind !== 'rest')
+    if (automatic && b.current === j) b.autoCleaning = true
     log(g, p, 'ส่งต่อ' + M.label(j) + ' ที่ ' + M.percent(j) + '%')
     log(g, member(g, b), 'รับช่วง' + M.label(j) + ' ที่ ' + M.percent(j) + '%')
   }
 }
-function transfer(g: Game, a: Actor, j: Job, force = false) {
+function tryHandoff(g: Game, a: Actor, j: Job) {
   if (g.actors.some((b) => b !== a && M.jobs(b).includes(j))) {
+    const p = member(g, a)
+    if (p.otJob === j.id) clearOT(p)
     detach(a, j)
-    return
+    return true
   }
+  const r = skill(j)
+  const b = relief(g, a, r) ?? (M.autoOwnerAvailable(g, r) ? g.actors[0] : undefined)
+  if (!b) return false
+  handoff(g, a, j, b)
+  return true
+}
+function transfer(g: Game, a: Actor, j: Job, force = false) {
+  if (tryHandoff(g, a, j)) return
   const p = member(g, a),
-    r = skill(j),
-    b = relief(g, a, r)
-  if (b) handoff(g, a, j, b)
-  else if (!M.availableOwner(g) && p.waiting?.includes(j.id)) return
-  else if (force && !urgent(g, j)) handoff(g, a, j, g.actors[0])
+    r = skill(j)
+  if (!M.availableOwner(g) && p.waiting?.includes(j.id)) return
+  if (force && !urgent(g, j) && !g.growth) handoff(g, a, j, g.actors[0])
   else if (urgent(g, j)) {
     const len = Math.min(shifts.reliefMinutes, 1440 - Math.floor(g.time % 1440))
     const cost = Math.ceil((hourly[r] * len) / 60)
@@ -479,7 +517,8 @@ function dismiss(g: Game, a: Actor) {
 // Settlement and work handoff happen before a transfer or an agreed termination.
 export function releaseMember(g: Game, a: Actor): void {
   if (!a.role || M.jobs(a).length || !g.actors.includes(a)) return
-  const t = g.team, p = t?.members[id(a)]
+  const t = g.team,
+    p = t?.members[id(a)]
   // When a temporary contract expires during a repair, operations() releases and refunds the job.
   if (g.site?.repair?.who === id(a) && !p?.departing) return
   if (t && p) {
@@ -492,13 +531,14 @@ export function releaseMember(g: Game, a: Actor): void {
   }
   if (t?.proposedShifts) delete t.proposedShifts[id(a)]
   if (g.business) delete g.business.leave[id(a)]
-  if (g.pending) g.pending = g.pending.filter(q => {
-    const [type, , worker] = q.key.split(':')
-    return type !== 'team' || +worker !== id(a)
-  })
+  if (g.pending)
+    g.pending = g.pending.filter((q) => {
+      const [type, , worker] = q.key.split(':')
+      return type !== 'team' || +worker !== id(a)
+    })
   g.actors = g.actors.filter((b) => a !== b)
-  if (a.role === 2 && !g.actors.some((b) => b.role === 2)) g.autoBook = g.autoDesk = false
-  if (a.role === 1 && !g.actors.some((b) => b.role === 1)) g.autoClean = false
+  if (a.role === 2 && !staffAssigned(g, 2)) g.autoBook = g.autoDesk = false
+  if (a.role === 1 && !staffAssigned(g, 1)) g.autoClean = false
 }
 export function transferMember(g: Game, to: Game, a: Actor): string {
   if (g === to || !a.role || !g.actors.includes(a) || !unlocked(to, a.role))
@@ -508,8 +548,7 @@ export function transferMember(g: Game, to: Game, a: Actor): string {
   if (p.until || p.departing || p.leaving) return 'ย้ายได้เฉพาะพนักงานประจำที่ยังมีสัญญาอยู่'
   if (M.jobs(a).length || g.site?.repair?.who === id(a) || p.covering >= 0 || p.cover >= 0)
     return 'ให้พนักงานส่งต่องานหรือเวรแทนก่อน'
-  if (!enabled(g) && enabled(to))
-    return 'ตรวจสอบกะและยืนยันสัญญาในเมนูทีมของสาขาต้นทางก่อนย้ายพนักงาน'
+  if (!enabled(g) && enabled(to)) return 'ตรวจสอบกะและยืนยันสัญญาในเมนูทีมของสาขาต้นทางก่อนย้ายพนักงาน'
   if (enabled(g) && !enabled(to)) {
     if (to.actors.length > 1) return 'ยืนยันสัญญาเดิมในเมนูทีมของสาขาปลายทางก่อน'
     activate(to)
@@ -519,10 +558,10 @@ export function transferMember(g: Game, to: Game, a: Actor): string {
   const moved = M.createActor(a.role)
   moved.id = ++to.seq + 100
   moved.energy = a.energy
+  if ((a.role === 1 || p.help[1]) && !staffAssigned(to, 1)) to.autoClean = true
+  if ((a.role === 2 || p.help[2]) && !staffAssigned(to, 2)) to.autoDesk = true
   to.actors.push(moved)
   team(to).members[id(moved)] = p
-  if (a.role === 1) to.autoClean = true
-  if (a.role === 2) to.autoDesk = true
   log(to, p, 'ย้ายจาก ' + g.name + ' มาสาขา ' + to.name)
   return ''
 }
@@ -532,13 +571,7 @@ function overtime(g: Game, a: Actor, j: Job, dt: number) {
   const t = team(g),
     p = member(g, a)
   const room = t.maxOT - p.overtime
-  if (
-    room + 1e-8 < dt ||
-    p.blocked === j.id ||
-    p.waiting?.includes(j.id) ||
-    p.until ||
-    p.restUntil > g.time
-  )
+  if (room + 1e-8 < dt || p.blocked === j.id || p.waiting?.includes(j.id) || p.until || p.restUntil > g.time)
     return false
   const rate = (p.wage * shifts.otMultiplier) / presets[0][1]
   // Reserve projected cost against all concurrently running jobs. Meter actual time
@@ -572,7 +605,7 @@ function pause(g: Game, a: Actor) {
   const p = member(g, a)
   clearOT(p)
   p.restUntil = g.time + breakMinutes
-  p.rested = M.day(g)
+  p.rested = dutyDay(g, p)
   p.delayed = -1
   log(g, p, 'พัก ' + breakMinutes + ' นาที · ฟื้นพลัง ลดเครียด')
   if (a.current) {
@@ -584,8 +617,9 @@ function pause(g: Game, a: Actor) {
 function breakCheck(g: Game, a: Actor) {
   const t = team(g),
     p = member(g, a)
-  const [start, , after] = shift(p, M.day(g))
-  const due = after >= 0 && p.rested !== M.day(g) && g.time % 1440 >= start + after
+  const d = dutyDay(g, p),
+    [start, , after] = shift(p, d)
+  const due = after >= 0 && p.rested !== d && g.time >= (d - 1) * 1440 + start + after
   const exhausted = critical(a, p)
   if (!exhausted && p.delayed < 0 && !due && a.energy > t.energy && p.stress < t.stress) return
   if (!exhausted && p.covering >= 0) return
@@ -596,15 +630,18 @@ function breakCheck(g: Game, a: Actor) {
     if (
       !b &&
       t.replace &&
+      (!g.growth || M.ownerMode(g) > 0) &&
       g.site?.repair?.who !== 0 &&
       M.availableOwner(g) &&
       member(g, g.actors[0]).covering < 0
     ) {
       const owner = g.actors[0]
-      if (
-        !owner.current ||
-        (owner.current.kind === 'rest' ? t.wake : t.replace === 2 && !urgent(g, owner.current))
-      ) {
+      const mayCover = !owner.current
+        ? !g.growth || M.autoOwnerAvailable(g, a.role)
+        : owner.current.kind === 'rest'
+          ? t.wake
+          : t.replace === 2 && (g.growth ? M.autoOwnerAvailable(g, a.role) : !urgent(g, owner.current))
+      if (mayCover) {
         if (owner.current) {
           owner.held.push(owner.current)
           M.start(owner, undefined)
@@ -621,7 +658,14 @@ function breakCheck(g: Game, a: Actor) {
       g,
       `team:break:${id(a)}`,
       exhausted ? 'พนักงานเหนื่อยขั้นวิกฤต' : 'ถึงขีดจำกัดเลื่อนพัก',
-      label(p) + ' · ' + M.roles[a.role] + ' ต้องพัก ' + breakMinutes + ' นาที · บริษัทส่งคนมาทันที ' + time(g.time) + ' น.',
+      label(p) +
+        ' · ' +
+        M.roles[a.role] +
+        ' ต้องพัก ' +
+        breakMinutes +
+        ' นาที · บริษัทส่งคนมาทันที ' +
+        time(g.time) +
+        ' น.',
       'พักทันที',
       'จ้างแทน ฿' + breakOffer(g, a).cost,
     )
@@ -688,10 +732,11 @@ export function teamTick(g: Game, dt: number) {
     const p = member(g, a),
       scheduled = stationed(g, p)
     if (p.departing || pausedForBreak(g, a)) continue
-    const [from, len] = shift(p, M.day(g))
-    if (len && g.time % 1440 >= from && g.time % 1440 < from + dt)
-      log(g, p, 'เริ่มกะ ' + period(shift(p, M.day(g))))
-    if (len && g.time % 1440 >= from + len && g.time % 1440 < from + len + dt)
+    const d = dutyDay(g, p),
+      [from, len] = shift(p, d)
+    const elapsed = g.time - (d - 1) * 1440 - from
+    if (len && elapsed >= 0 && elapsed < dt) log(g, p, 'เริ่มกะ ' + period(shift(p, d)))
+    if (len && elapsed >= len && elapsed < len + dt)
       log(g, p, 'หมดกะ · พลังงาน ' + Math.round(a.energy) + '% เครียด ' + Math.round(p.stress) + '%')
     if (!scheduled && p.delayed >= 0) {
       release(g, p)
@@ -711,7 +756,9 @@ export function teamTick(g: Game, dt: number) {
       if (!qualified && a.current === j) clearOT(p)
       if (qualified && stationed(g, p)) continue
       if (p.restUntil > g.time && !urgent(g, j)) continue
-      if (qualified && a.current === j && urgent(g, j) && overtime(g, a, j, dt)) continue
+      if (qualified && a.current === j && urgent(g, j)) {
+        if (tryHandoff(g, a, j) || overtime(g, a, j, dt)) continue
+      }
       if (a.current === j) clearOT(p)
       transfer(g, a, j)
     }
@@ -728,6 +775,7 @@ export function teamTick(g: Game, dt: number) {
     }
     const cross =
       (a.current && skill(a.current) !== a.role) ||
+      (g.site?.repair?.who === id(a) && a.role !== 3 && canHelp(g, a, 3)) ||
       (p.covering >= 0 && find(g, p.covering)?.role !== a.role)
     if (cross) p.helped = Math.min(p.limit, p.helped + dt)
     const factor = p.spec === 2 ? growth.staminaFactor : 1
@@ -806,7 +854,7 @@ export function wagesDue(g: Game, d = M.day(g)) {
   const overtime = enabled(g) ? Math.ceil(g.team!.used - 1e-8) : 0
   return g.actors.reduce((sum, a) => {
     const p = g.team?.members[id(a)]
-    if (enabled(g) && p?.workdayPay && !shift(p, d)[1]) return sum
+    if (enabled(g) && p && (g.growth || p.workdayPay) && !shift(p, d)[1]) return sum
     return sum + employeeWage(g, a)
   }, overtime)
 }
@@ -866,6 +914,13 @@ export function closeDay(g: Game) {
     p.helped = p.overtime = p.blocked = 0
     p.delayed = -1
   }
+  // The 06:00 accounting tick skips teamTick. Transfer night work now so
+  // a save taken on the report already references the incoming worker.
+  if (g.growth)
+    for (const a of g.actors) {
+      if (!a.role || onDuty(g, a)) continue
+      for (const j of M.jobs(a)) tryHandoff(g, a, j)
+    }
 }
 
 function risk(p: Member) {
@@ -886,8 +941,7 @@ const period = ([s, l, b]: Shift) =>
 
 const roles = [1, 2, 3, 4]
 const nextDays = (g: Game) => Array.from({ length: shifts.scheduleDays }, (_, i) => M.day(g) + i)
-const escape = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 function status(g: Game, a: Actor) {
   const p = member(g, a)
   if (p.departing) return 'รอส่งต่องาน'
@@ -901,35 +955,56 @@ function status(g: Game, a: Actor) {
       : 'ว่าง'
 }
 function legacyContracts(g: Game) {
-  return !enabled(g) && g.actors.some(a => a.role)
+  return !enabled(g) && g.actors.some((a) => a.role)
 }
 function branchPicker(g: Game) {
   const sites = branches(g)
-  return stat('สาขา', escape(g.name)) +
-    (sites.length > 1 ? sites.filter(b => b !== g)
-      .map(b => btn('site:' + branchId(b), 'เปลี่ยนเป็น ' + escape(b.name), 'plain')).join('') : '')
+  return (
+    stat('สาขา', escape(g.name)) +
+    (sites.length > 1
+      ? sites
+          .filter((b) => b !== g)
+          .map((b) => btn('site:' + branchId(b), 'เปลี่ยนเป็น ' + escape(b.name), 'plain'))
+          .join('')
+      : '')
+  )
 }
 function contractPreview(g: Game, nextPage: string) {
-  const staff = g.actors.filter(a => a.role)
+  const staff = g.actors.filter((a) => a.role)
   const old = wagesDue(g)
   const next = staff.reduce((sum, a) => sum + readMember(g, a).wage, 0)
-  return stat('สาขา', escape(g.name)) +
-    stat('ค่าแรงเดิมต่อวัน', '฿' + old) + stat('หลังเปลี่ยนสัญญา', '฿' + next + ' + OT') +
+  return (
+    stat('สาขา', escape(g.name)) +
+    stat('ค่าแรงเดิมต่อวัน', '฿' + old) +
+    stat('หลังเปลี่ยนสัญญา', '฿' + next + ' + OT') +
     '<p>สัญญาเดิมทำงานตลอดวัน กะและค่าแรงใหม่จะเริ่มเมื่อยืนยันเฉพาะสาขานี้</p>' +
-    staff.map(a => {
-      const p = readMember(g, a)
-      const chosen = g.team?.proposedShifts?.[id(a)] ?? 0
-      return '<h3>' + employeeName(g, a) + '</h3>' +
-        stat(M.roles[a.role], '฿' + M.wages[a.role] + ' → ฿' + p.wage + '/วัน') +
-        '<p>กะใหม่ทุกวัน · ' + period(presets[chosen]) + '</p>' +
-        group(...R.shiftNames.map((name, i) => btn('proposed:' + id(a) + ':' + i + nextPage, name, i === chosen ? 'primary' : 'full')))
-    }).join('') +
+    staff
+      .map((a) => {
+        const p = readMember(g, a)
+        const chosen = g.team?.proposedShifts?.[id(a)] ?? 0
+        return (
+          '<h3>' +
+          employeeName(g, a) +
+          '</h3>' +
+          stat(M.roles[a.role], '฿' + M.wages[a.role] + ' → ฿' + p.wage + '/วัน') +
+          '<p>กะใหม่ทุกวัน · ' +
+          period(presets[chosen]) +
+          '</p>' +
+          group(
+            ...R.shiftNames.map((name, i) =>
+              btn('proposed:' + id(a) + ':' + i + nextPage, name, i === chosen ? 'primary' : 'full'),
+            ),
+          )
+        )
+      })
+      .join('') +
     btn('activate' + nextPage, 'ยืนยันสัญญาและตารางกะสาขานี้', 'primary') +
     btn('cancelContracts', 'คงสัญญาเดิม', 'plain')
+  )
 }
 export function shiftCount(g: Game, role: number, preset: number, day: number) {
   const [start, length] = presets[preset]
-  return g.actors.filter(a => {
+  return g.actors.filter((a) => {
     if (a.role !== role) return false
     if (!enabled(g)) return true
     const p = readMember(g, a)
@@ -938,18 +1013,21 @@ export function shiftCount(g: Game, role: number, preset: number, day: number) {
   }).length
 }
 function shiftsForRole(g: Game, role: number) {
-  return R.shiftNames.map((_, i) => {
-    const counts = nextDays(g).map(day =>
-      dayNames[weekday(g, day)] + ' ' + shiftCount(g, role, i, day) + ' คน').join(' · ')
-    return row('resumes:' + role + ':' + i, 'กะ' + R.shiftLabel(i) + ' · จ้างเพิ่ม', counts)
-  }).join('')
+  return R.shiftNames
+    .map((_, i) => {
+      const counts = nextDays(g)
+        .map((day) => dayNames[weekday(g, day)] + ' ' + shiftCount(g, role, i, day) + ' คน')
+        .join(' · ')
+      return row('resumes:' + role + ':' + i, 'กะ' + R.shiftLabel(i) + ' · จ้างเพิ่ม', counts)
+    })
+    .join('')
 }
 function agencyOffer(g: Game, role: number) {
   const minutes = teamData.hiring.agencyMinutes
   const until = g.time + minutes
   const start = Math.floor(g.time % 1440)
   const span = Math.min(1440 - start, Math.ceil(until) - Math.floor(g.time))
-  const cost = Math.ceil(hourly[role] * minutes / 60)
+  const cost = Math.ceil((hourly[role] * minutes) / 60)
   return { minutes, until, cost, start, span }
 }
 function workScreen(g: Game, a: Actor) {
@@ -960,7 +1038,7 @@ function workScreen(g: Game, a: Actor) {
         html += btn('clean:' + id(a) + ':' + r.no, 'เตรียมห้อง ' + r.no)
   if (canHelp(g, a, 2))
     for (const v of g.guests) {
-      if (M.guestJob(g, v) || (v.online && !v.booked)) continue
+      if (M.guestJob(g, v) || (v.online && !v.booked) || M.waitingDecision(g, v)) continue
       for (const r of g.rooms.filter((r) => M.free(g, r, v)))
         html += btn(`serve:${id(a)}:${r.no}:${v.id}`, `รับ${guestName(v)} · ห้อง ${r.no}`)
     }
@@ -1009,28 +1087,32 @@ export function teamScreen(g: Game, page: string): [string, string] {
     back = btn('', 'กลับหน้าทีม', 'plain')
   const legacy = legacyContracts(g)
   const search = g.team?.vacancy
-  const resume = search ? row(R.resumes(search), 'ดูผู้สมัครต่อ',
-    M.roles[search.role] + ' · กะ' + R.shiftLabel(search.shift)) : ''
+  const resume = search
+    ? row(R.resumes(search), 'ดูผู้สมัครต่อ', M.roles[search.role] + ' · กะ' + R.shiftLabel(search.shift))
+    : ''
   const hiringClosed = g.office || (g.business && g.business.mode !== 'open')
   if (!hiringClosed && search && ['resumes', 'interview', 'negotiate'].includes(tab))
     return R.recruitmentScreen(search, page.slice(5), escape(g.name), legacy)
   if (!hiringClosed && tab === 'hire')
     return [
       'รับสมัครพนักงาน',
-      branchPicker(g) + resume + '<h3>เลือกตำแหน่ง</h3>' +
-      roles
-        .map((r) =>
-          row(
-            'offer:' + r,
-            M.roles[r],
-            (unlocked(g, r)
-              ? 'เลือกกะ'
-              : 'ต้องมี' + ['', 'ห้องพัก', 'เคาน์เตอร์', 'อุปกรณ์ซ่อม', 'ห้องซักรีด'][r]) +
-              ` · ฿${daily[r]}/วัน · ฿${hourly[r]}/ชม.`,
-            !unlocked(g, r),
-          ),
-        )
-        .join('') + back,
+      branchPicker(g) +
+        resume +
+        '<h3>เลือกตำแหน่ง</h3>' +
+        roles
+          .map((r) =>
+            row(
+              'offer:' + r,
+              M.roles[r],
+              (unlocked(g, r)
+                ? 'เลือกกะ'
+                : 'ต้องมี' + ['', 'ห้องพัก', 'เคาน์เตอร์', 'อุปกรณ์ซ่อม', 'ห้องซักรีด'][r]) +
+                ` · ฿${daily[r]}/วัน · ฿${hourly[r]}/ชม.`,
+              !unlocked(g, r),
+            ),
+          )
+          .join('') +
+        back,
     ]
   if (!hiringClosed && tab === 'offer' && unlocked(g, n))
     return [
@@ -1043,34 +1125,55 @@ export function teamScreen(g: Game, page: string): [string, string] {
         btn('agency:' + n, 'รับเวรด่วนผ่านบริษัท · ดูราคา') +
         btn('temps:' + n, 'เลือกวันและกะ') +
         (enabled(g) ? btn('gaps:' + n, 'เลือกช่วงที่ขาดคน') : '') +
-        btn('hire', 'เลือกตำแหน่งอื่น', 'plain') + back,
+        btn('hire', 'เลือกตำแหน่งอื่น', 'plain') +
+        back,
     ]
   if (!hiringClosed && tab === 'agency' && unlocked(g, n)) {
     const quote = agencyOffer(g, n)
-    return ['บริษัทจัดหางาน', stat('สาขา', escape(g.name)) + stat('ตำแหน่ง', M.roles[n]) +
-      stat('มารับเวรทันที', time(g.time) + '–' + time(quote.until)) +
-      stat('ค่าเวร ' + quote.minutes + ' นาที', '฿' + quote.cost) +
-      '<p>จ่ายครั้งเดียว ฿' + hourly[n] + '/ชม. · งานประจำเริ่มที่ ฿' + daily[n] + '/วัน</p>' +
-      (legacy ? btn('contracts:agency:' + n, 'ตรวจสัญญาเดิมก่อนจ้าง') :
-        btn('agencyNow:' + n, 'ยืนยันรับเวรด่วน ฿' + quote.cost, 'primary', quote.cost > g.money)) +
-      btn('offer:' + n, 'เลือกผู้สมัครและสัมภาษณ์เอง', 'plain') + back]
+    return [
+      'บริษัทจัดหางาน',
+      stat('สาขา', escape(g.name)) +
+        stat('ตำแหน่ง', M.roles[n]) +
+        stat('มารับเวรทันที', time(g.time) + '–' + time(quote.until)) +
+        stat('ค่าเวร ' + quote.minutes + ' นาที', '฿' + quote.cost) +
+        '<p>จ่ายครั้งเดียว ฿' +
+        hourly[n] +
+        '/ชม. · งานประจำเริ่มที่ ฿' +
+        daily[n] +
+        '/วัน</p>' +
+        (legacy
+          ? btn('contracts:agency:' + n, 'ตรวจสัญญาเดิมก่อนจ้าง')
+          : btn('agencyNow:' + n, 'ยืนยันรับเวรด่วน ฿' + quote.cost, 'primary', quote.cost > g.money)) +
+        btn('offer:' + n, 'เลือกผู้สมัครและสัมภาษณ์เอง', 'plain') +
+        back,
+    ]
   }
   if (!enabled(g) && (tab === 'contracts' || (legacy && tab === 'temps'))) {
-    const nextPage = tab === 'temps' ? ':temps:' + n :
-      ['agency', 'temps'].includes(s) && unlocked(g, +x) ? ':' + s + ':' + +x : ''
+    const nextPage =
+      tab === 'temps'
+        ? ':temps:' + n
+        : ['agency', 'temps'].includes(s) && unlocked(g, +x)
+          ? ':' + s + ':' + +x
+          : ''
     return ['ตรวจสัญญาเดิม', contractPreview(g, nextPage)]
   }
   if (!enabled(g) && (tab !== 'temps' || !unlocked(g, n) || hiringClosed)) {
-    const people = g.actors.filter(a => a.role)
-    return ['จัดการทีม', branchPicker(g) +
-      stat('ค่าแรงวันนี้', '฿' + wagesDue(g)) +
-      (hiringClosed ? '' : btn('hire', 'จ้างเพิ่ม', 'primary') + resume) +
-      (legacy ? '<p>สัญญาเดิม · ยังไม่เปลี่ยนค่าแรงหรือตารางกะ</p>' +
-        people.map(a => stat(employeeName(g, a), M.roles[a.role] + ' · ฿' + employeeWage(g, a))).join('') +
-        btn('contracts', 'เปลี่ยนกะ · ตรวจสัญญาเดิมก่อน') :
-        '<p>ยังไม่มีพนักงานประจำสาขานี้</p>' +
-        (hiringClosed ? '' : btn('activate', 'เปิดใช้ตารางกะและนโยบายทีม', 'plain'))) +
-      stat('ทักษะบริหารของเจ้าของ', readMember(g, g.actors[0]).xp[0] + ' XP')]
+    const people = g.actors.filter((a) => a.role)
+    return [
+      'จัดการทีม',
+      branchPicker(g) +
+        stat('ค่าแรงวันนี้', '฿' + wagesDue(g)) +
+        (hiringClosed ? '' : btn('hire', 'จ้างเพิ่ม', 'primary') + resume) +
+        (legacy
+          ? '<p>สัญญาเดิม · ยังไม่เปลี่ยนค่าแรงหรือตารางกะ</p>' +
+            people
+              .map((a) => stat(employeeName(g, a), M.roles[a.role] + ' · ฿' + employeeWage(g, a)))
+              .join('') +
+            btn('contracts', 'เปลี่ยนกะ · ตรวจสัญญาเดิมก่อน')
+          : '<p>ยังไม่มีพนักงานประจำสาขานี้</p>' +
+            (hiringClosed ? '' : btn('activate', 'เปิดใช้ตารางกะและนโยบายทีม', 'plain'))) +
+        stat('ทักษะบริหารของเจ้าของ', readMember(g, g.actors[0]).xp[0] + ' XP'),
+    ]
   }
   const t = g.team!
   if (tab === 'policy') return ['นโยบายกะและพัก', policy(g, t) + back]
@@ -1092,7 +1195,7 @@ export function teamScreen(g: Game, page: string): [string, string] {
                     'temp:' + n + ':' + day + ':' + presets[i][0] + ':' + presets[i][1],
                     name + ' ' + time(presets[i][0]) + ' ฿' + Math.ceil((hourly[n] * presets[i][1]) / 60),
                     'full',
-                    day === d && g.time % 1440 > presets[i][0],
+                    g.time > (day - 1) * 1440 + presets[i][0],
                   ),
                 ),
               ),
@@ -1116,7 +1219,10 @@ export function teamScreen(g: Game, page: string): [string, string] {
               const len = h - l
               return row(
                 `temp:${n}:${day}:${l}:${len}`,
-                (l >= 1440 - M.dayOffset ? dayNames[weekday(g, day + 1)] + ' ' : '') + time(l) + '–' + time(h),
+                (l >= 1440 - M.dayOffset ? dayNames[weekday(g, day + 1)] + ' ' : '') +
+                  time(l) +
+                  '–' +
+                  time(h),
                 'ยืนยันจ้างแทน ฿' + Math.ceil((hourly[n] * len) / 60),
                 !unlocked(g, n),
               )
@@ -1132,6 +1238,7 @@ export function teamScreen(g: Game, page: string): [string, string] {
   }
   if (tab && a) {
     const p = member(g, a),
+      rosterDay = dutyDay(g, p),
       name = employeeName(g, a),
       info = btn('details:' + n, 'รายละเอียด')
     if (tab === 'person' && a.role)
@@ -1139,8 +1246,8 @@ export function teamScreen(g: Game, page: string): [string, string] {
         name + ' · ' + M.roles[a.role],
         `<p><span class="badge">${p.leaving ? 'ขอลาออก' : p.stress > morale.stressedAbove ? 'เครียด' : p.happy >= morale.happyAt ? 'อารมณ์ดี' : 'กังวล'}</span> ${status(g, a)}</p>` +
           (p.until
-            ? stat('กะชั่วคราว · จ่ายแล้ว', period(shift(p, d)))
-            : row('week:' + n, 'เปลี่ยนกะ', 'วันนี้ · ' + period(shift(p, d)))) +
+            ? stat('กะชั่วคราว · จ่ายแล้ว', period(shift(p, rosterDay)))
+            : row('week:' + n, 'เปลี่ยนกะ', date(g, rosterDay) + ' · ' + period(shift(p, rosterDay)))) +
           group(btn('talk:' + n, 'พูดคุย'), btn('work:' + n, 'สั่งงาน'), info) +
           back,
       ]
@@ -1164,7 +1271,7 @@ export function teamScreen(g: Game, page: string): [string, string] {
       const room = recovering && p.restUntil > g.time && M.hasFacility(g, 'break')
       return [
         name + ' · ' + (p.head ? 'หัวหน้า' : '') + M.roles[a.role],
-        `<p>${p.known ? traits[p.trait] + ' · ' + needs[p.trait] : 'คุยกันเพื่อรู้จักมากขึ้น'}<br>${status(g, a)} · ${period(shift(p, d))}</p>` +
+        `<p>${p.known ? traits[p.trait] + ' · ' + needs[p.trait] : 'คุยกันเพื่อรู้จักมากขึ้น'}<br>${status(g, a)} · ${period(shift(p, rosterDay))}</p>` +
           stat('พอใจ', Math.round(p.happy) + '%') +
           stat('ไว้วางใจ · ' + trust, Math.round(p.trust) + '%') +
           stat(
@@ -1178,7 +1285,7 @@ export function teamScreen(g: Game, page: string): [string, string] {
           stat('เสี่ยงลาออก', risk(p) + ' · ' + p.unhappy + ' วัน') +
           (p.until
             ? '<p>ชั่วคราว · จ่ายแล้ว</p>'
-            : `<p>${cause(a, p)} · ฿${p.wage}/${p.workdayPay ? 'วันทำงาน' : 'วัน'}</p>` +
+            : `<p>${cause(a, p)} · ฿${p.wage}/${g.growth || p.workdayPay ? 'วันทำงาน' : 'วัน'}</p>` +
               group(
                 btn('week:' + n, 'เปลี่ยนกะ'),
                 btn('train:' + n, 'ฝึกทักษะ'),
@@ -1191,10 +1298,7 @@ export function teamScreen(g: Game, page: string): [string, string] {
           (!p.until && !p.spec
             ? p.xp.some((v) => v >= specializationXP)
               ? group(
-                  btn(
-                    'spec:' + n + ':1',
-                    specialties[1] + ' +' + Math.round(100 * growth.speedBonus) + '%',
-                  ),
+                  btn('spec:' + n + ':1', specialties[1] + ' +' + Math.round(100 * growth.speedBonus) + '%'),
                   btn(
                     'spec:' + n + ':2',
                     'เหนื่อยช้าลง ' + Math.round(100 * (1 - growth.staminaFactor)) + '%',
@@ -1210,9 +1314,13 @@ export function teamScreen(g: Game, page: string): [string, string] {
       const workdays = p.weekly.filter((s) => s[1]).length
       return [
         'ยืนยันเปลี่ยนกะ',
-        '<h3>' + name + ' · ' + M.roles[a.role] + '</h3>' +
+        '<h3>' +
+          name +
+          ' · ' +
+          M.roles[a.role] +
+          '</h3>' +
           stat('กะ' + R.shiftNames[+x], period(presets[+x])) +
-          stat('เริ่มใช้', date(g, d + 1)) +
+          stat('เริ่มใช้', date(g, rosterDay + 1)) +
           stat('ตารางประจำ', workdays + ' วันต่อสัปดาห์') +
           '<p>เปลี่ยนทุกวันทำงานตั้งแต่พรุ่งนี้ รวมเวลาพักตามกะใหม่ คงกะวันนี้ วันหยุด และวันที่จัดแยกไว้</p>' +
           btn('applyShift:' + n + ':' + x, 'ยืนยันเปลี่ยนกะ', 'primary', !workdays) +
@@ -1222,19 +1330,29 @@ export function teamScreen(g: Game, page: string): [string, string] {
     if (tab === 'week' && !p.until)
       return [
         'เปลี่ยนกะ · ' + name,
-        row(`edit:${n}:${wd(d)}:${d}`, 'เฉพาะวันนี้ · ' + date(g, d), period(shift(p, d))) +
+        row(
+          `edit:${n}:${wd(rosterDay)}:${rosterDay}`,
+          'เฉพาะวันนี้ · ' + date(g, rosterDay),
+          period(shift(p, rosterDay)),
+        ) +
           '<h3>ทุกวันทำงาน · เริ่มพรุ่งนี้</h3>' +
           (p.weekly.some((s) => s[1])
-            ? group(...R.shiftNames.map((label, i) =>
-                btn('pattern:' + n + ':' + i, label + '<br><small>' + time(presets[i][0]) + '</small>')))
+            ? group(
+                ...R.shiftNames.map((label, i) =>
+                  btn('pattern:' + n + ':' + i, label + '<br><small>' + time(presets[i][0]) + '</small>'),
+                ),
+              )
             : '<p>เลือกวันทำงานจากตารางประจำสัปดาห์ก่อน</p>') +
           '<h3>ตารางประจำสัปดาห์</h3>' +
-          dayNames.map((day, i) => {
-            const index = (i + dayNames.length - weekday(g, 1)) % dayNames.length
-            return row(`edit:${n}:${index}:0`, day, period(p.weekly[index]))
-          }).join('') +
+          dayNames
+            .map((day, i) => {
+              const index = (i + dayNames.length - weekday(g, 1)) % dayNames.length
+              return row(`edit:${n}:${index}:0`, day, period(p.weekly[index]))
+            })
+            .join('') +
           '<h3>เปลี่ยนเฉพาะวันที่เลือก</h3>' +
-          nextDays(g).slice(1)
+          nextDays(g)
+            .filter((day) => day > rosterDay)
             .map((day) =>
               row(
                 `edit:${n}:${wd(day)}:${day}`,
@@ -1257,8 +1375,11 @@ export function teamScreen(g: Game, page: string): [string, string] {
           ' · ' +
           period(z) +
           '</p>' +
-          group(...[...R.shiftNames, 'หยุด'].map((l, i) =>
-            btn(prefix + i, l, z.every((v, k) => v === presets[i][k]) ? 'primary' : 'full'))) +
+          group(
+            ...[...R.shiftNames, 'หยุด'].map((l, i) =>
+              btn(prefix + i, l, z.every((v, k) => v === presets[i][k]) ? 'primary' : 'full'),
+            ),
+          ) +
           (z[1]
             ? ['เริ่ม ' + time(z[0]), 'เลิก ' + time(z[0] + z[1])]
                 .map(
@@ -1295,12 +1416,7 @@ export function teamScreen(g: Game, page: string): [string, string] {
                 `<h3>${skills[r]} · ${p.xp[r]} XP</h3>` +
                 group(
                   btn('learn:' + n + ':' + r, 'อบรม ฿' + pay.course),
-                  btn(
-                    'allow:' + n + ':' + r,
-                    p.help[r] ? 'อนุญาตแล้ว' : 'เปิดสิทธิ์ช่วย',
-                    'full',
-                    !p.xp[r],
-                  ),
+                  btn('allow:' + n + ':' + r, p.help[r] ? 'อนุญาตแล้ว' : 'เปิดสิทธิ์ช่วย', 'full', !p.xp[r]),
                 ) +
                 g.actors
                   .filter((b) => member(g, b).xp[r] > p.xp[r] && !member(g, b).until)
@@ -1346,7 +1462,8 @@ export function teamScreen(g: Game, page: string): [string, string] {
   }
   return [
     'จัดการทีม',
-    branchPicker(g) + stat('ค่าแรงวันนี้ รวม OT', '฿' + wagesDue(g)) +
+    branchPicker(g) +
+      stat('ค่าแรงวันนี้ รวม OT', '฿' + wagesDue(g)) +
       group(hiringClosed ? '' : btn('hire', 'จ้างเพิ่ม', 'primary'), btn('policy', 'นโยบายกะ')) +
       (hiringClosed ? '' : resume) +
       g.actors
@@ -1356,7 +1473,7 @@ export function teamScreen(g: Game, page: string): [string, string] {
             'person:' + id(a),
             employeeName(g, a) + (p.until ? ' · ชั่วคราว' : '') + (p.leaving ? ' · ขอลาออก' : ''),
             a.role
-              ? M.roles[a.role] + ' · ' + status(g, a) + ' · ' + period(shift(p, d))
+              ? M.roles[a.role] + ' · ' + status(g, a) + ' · ' + period(shift(p, dutyDay(g, p)))
               : 'ทักษะส่วนตัวและบริหาร',
           )
         })
@@ -1470,8 +1587,12 @@ export function teamAction(g: Game, act: string): { page: string; error?: string
   if (op === 'agencyNow' || op === 'temp' || op === 'hireNow') {
     if (legacyContracts(g)) return { page: 'team:contracts' }
     const quote = agencyOffer(g, n)
-    const b = op === 'agencyNow' ? hire(g, n, M.day(g), quote.start, quote.span, 0, quote) :
-      op === 'temp' ? hire(g, n, r, v, +z, 0) : hire(g, n, M.day(g), Math.floor(g.time % 1440), 0, r)
+    const b =
+      op === 'agencyNow'
+        ? hire(g, n, M.day(g), quote.start, quote.span, 0, quote)
+        : op === 'temp'
+          ? hire(g, n, r, v, +z, 0)
+          : hire(g, n, M.day(g), Math.floor(g.time % 1440), 0, r)
     if (!b) return fail('จ้างไม่ได้ ตรวจเงิน เวลา และตำแหน่ง')
     return { page: 'team:details:' + id(b) }
   }
@@ -1528,8 +1649,7 @@ export function teamAction(g: Game, act: string): { page: string; error?: string
             : h.positive || p.trait !== 1
               ? morale.unfairWarning
               : morale.fairWarning
-        h.text +=
-          ' · ' + (op === 'praise' ? 'ชม' : 'ตักเตือน') + ' ไว้ใจ ' + (change > 0 ? '+' : '') + change
+        h.text += ' · ' + (op === 'praise' ? 'ชม' : 'ตักเตือน') + ' ไว้ใจ ' + (change > 0 ? '+' : '') + change
         p.trustReason = op === 'praise' ? 2 : change < 0 ? 3 : 4
         p.trust = clip(p.trust + change)
         M.note(g, 'ความไว้วางใจ ' + (change > 0 ? '+' : '') + change)
@@ -1539,11 +1659,12 @@ export function teamAction(g: Game, act: string): { page: string; error?: string
       if (p.until || p.departing || !x || !R.shiftNames[r] || !p.weekly.some((s) => s[1]))
         return fail('ไม่สามารถเปลี่ยนกะประจำได้')
       // Keep today's shift and pay unchanged. Only future workdays use the new template.
-      const today = M.day(g)
-      const current = p.weekly[wd(today)]
-      if (current[1] && current.some((item, i) => item !== presets[r][i]))
-        p.dates[today] ??= [...current]
-      p.weekly = p.weekly.map((s) => s[1] ? [...presets[r]] : s)
+      const activeDate = dutyDay(g, p)
+      for (let today = M.day(g); today <= activeDate; today++) {
+        const current = p.weekly[wd(today)]
+        if (current[1] && current.some((item, i) => item !== presets[r][i])) p.dates[today] ??= [...current]
+      }
+      p.weekly = p.weekly.map((s) => (s[1] ? [...presets[r]] : s))
       return { page: 'team:week:' + n }
     }
     if (p.until) return { page }
@@ -1560,8 +1681,13 @@ export function teamAction(g: Game, act: string): { page: string; error?: string
         if (+z === 5 && shifts.adjustments.includes(+value)) b[1] += +value
         if (+z === 6)
           b[2] = b[2] + shifts.breakStep > b[1] - breakMinutes ? -1 : b[2] < 0 ? 0 : b[2] + shifts.breakStep
-        if (b[0] < 0 || b[1] < 0 || b[0] + b[1] > 1440 || (b[1] < shifts.minShift && +z !== 3))
-          return fail('ปรับได้ภายในวัน ' + time(0) + '–' + time(0) + ' น.')
+        if (
+          b[0] < earliestStart ||
+          b[1] > 1440 ||
+          b[0] + b[1] > 1440 ||
+          ((b[0] + b[1] <= 0 || b[1] < shifts.minShift) && +z !== 3)
+        )
+          return fail('เริ่มได้ตั้งแต่ ' + time(earliestStart) + ' น. ถึง ' + time(0) + ' น. วันถัดไป')
         if (b[2] + breakMinutes > b[1]) b[2] = -1
         if (v) p.dates[v] = b
         else p.weekly[r] = b
@@ -1578,7 +1704,13 @@ export function teamAction(g: Game, act: string): { page: string; error?: string
           p.limit >= shifts.maxHelpMinutes ? 0 : Math.min(shifts.maxHelpMinutes, p.limit + shifts.helpStep)
       if (op === 'priority') p.priority = (p.priority + 1) % 3
       if (!roles.includes(r)) return { page }
-      if (op === 'allow' && p.xp[r]) p.help[r] = !p.help[r]
+      if (op === 'allow' && p.xp[r]) {
+        if (!p.help[r] && !staffAssigned(g, r)) {
+          if (r === 1) g.autoClean = true
+          if (r === 2) g.autoDesk = true
+        }
+        p.help[r] = !p.help[r]
+      }
       if (op === 'learn') {
         if (g.money < pay.course) return fail('เงินไม่พอ')
         M.money(g, 'อบรม' + skills[r], -pay.course)
@@ -1616,8 +1748,10 @@ function validShift(s: Shift) {
     Array.isArray(s) &&
     s.length === 3 &&
     s.every(Number.isInteger) &&
-    s[0] >= 0 &&
+    s[0] >= earliestStart &&
     s[1] >= 0 &&
+    s[1] <= 1440 &&
+    (s[0] >= 0 || s[0] + s[1] > 0) &&
     s[0] + s[1] <= 1440 &&
     (s[2] === -1 || (s[2] >= 0 && s[2] < s[1]))
   )
@@ -1625,21 +1759,33 @@ function validShift(s: Shift) {
 const flags = (x: boolean[]) => Array.isArray(x) && x.length === 5 && x.every((v) => typeof v === 'boolean')
 const num = (x: number) => Number.isFinite(x) && x >= 0 && x < 1e10
 export function validTeam(g: Game) {
+  if (!Array.isArray(g.actors) || !g.actors.every((a) => a && typeof a === 'object')) return false
+  for (const a of g.actors) {
+    if (a.resumeClean === undefined) continue
+    if (
+      !Number.isSafeInteger(a.resumeClean) ||
+      !Array.isArray(a.held) ||
+      !a.held.some((j) => j?.id === a.resumeClean && j.kind === 'clean')
+    )
+      return false
+  }
   const t = g.team
   if (t === undefined) return true
   if (
-    !Array.isArray(g.actors) ||
-    !g.actors.every((a) => a && typeof a === 'object') ||
     !t ||
     !t.members ||
     typeof t.members !== 'object' ||
     Array.isArray(t.members) ||
     (t.vacancy !== undefined && !R.validVacancy(t.vacancy)) ||
     (t.hiringRound !== undefined && !(Number.isSafeInteger(t.hiringRound) && t.hiringRound >= 0)) ||
-    (t.proposedShifts !== undefined && (t.active || !t.proposedShifts ||
-      typeof t.proposedShifts !== 'object' || Array.isArray(t.proposedShifts) ||
-      !Object.entries(t.proposedShifts).every(([key, index]) => !!find(g, +key)?.role &&
-        Number.isInteger(index) && !!R.shiftNames[index]))) ||
+    (t.proposedShifts !== undefined &&
+      (t.active ||
+        !t.proposedShifts ||
+        typeof t.proposedShifts !== 'object' ||
+        Array.isArray(t.proposedShifts) ||
+        !Object.entries(t.proposedShifts).every(
+          ([key, index]) => !!find(g, +key)?.role && Number.isInteger(index) && !!R.shiftNames[index],
+        ))) ||
     !flags(t.post) ||
     ![t.used, t.extra].every(num) ||
     ![t.active, t.crossFirst, t.wake, t.sofa, t.tv].every((b) => typeof b === 'boolean') ||

@@ -1,3 +1,4 @@
+import { openLegacy } from './legacy.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { rules } from '../src/data.ts'
@@ -48,7 +49,7 @@ try {
         .click()
   }
   await page.goto(url)
-  await page.waitForSelector('#hint:visible')
+  await openLegacy(page)
   assert.ok(await eco())
   assert.deepEqual(await timers(), [])
   assert.equal(await running(), 0)
@@ -98,7 +99,7 @@ try {
   assert.ok(await eco())
   const desk = await browser.newPage()
   await desk.goto(url)
-  await desk.waitForSelector('#hint:visible')
+  await desk.waitForSelector('#companyName:visible')
   assert.equal(await desk.evaluate(() => document.body.classList.contains('eco')), false)
   assert.deepEqual(errors, [])
   console.log(

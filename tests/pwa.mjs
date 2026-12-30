@@ -4,6 +4,16 @@ import { createServer } from 'node:http'
 import { readFileSync, existsSync } from 'node:fs'
 import { extname, resolve, sep } from 'node:path'
 
+// Poll resolved browser values. A Promise itself is truthy even while the
+// service worker is still transitioning from waiting to active.
+async function waitForWorker(page, predicate, arg) {
+  const deadline = Date.now() + 12000
+  while (!(await page.evaluate(predicate, arg))) {
+    if (Date.now() >= deadline) throw Error('Service worker did not reach expected state')
+    await page.waitForTimeout(50)
+  }
+}
+
 const path = '/hotel-tycoon/'
 const dist = resolve('dist')
 const types = {
@@ -63,8 +73,27 @@ try {
         .first()
         .click()
   }
+  const offlineReady = async () => {
+    try {
+      await page.getByRole('heading', { name: 'พร้อมเล่นออฟไลน์', exact: true }).waitFor()
+    } catch (e) {
+      console.error(
+        'PWA state',
+        await page.evaluate(() => ({
+          panel: document.querySelector('#title')?.textContent,
+          message: document.querySelector('#content h3')?.textContent,
+          controller: navigator.serviceWorker.controller?.scriptURL,
+          offline: !navigator.onLine,
+        })),
+        errors,
+      )
+      throw e
+    }
+  }
   await page.goto(url)
-  await page.waitForSelector('#hint:visible')
+  await page.locator('#companyName').fill('บริษัทริมเล')
+  await tap('market:name', 'market:level:1', 'market:first:1', 'market:confirm:1')
+  await page.waitForSelector('#campus:visible')
   await page.waitForFunction(() => !!navigator.serviceWorker.controller)
   const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope)
   assert.equal(scope, url)
@@ -91,7 +120,7 @@ try {
   const result = await cdp.send('Page.getInstallabilityErrors')
   assert.deepEqual(result.installabilityErrors, [])
   await tap('pause', 'pwa')
-  await page.getByRole('heading', { name: 'พร้อมเล่นออฟไลน์', exact: true }).waitFor()
+  await offlineReady()
   assert.match(await page.locator('#content').innerText(), /Safari/)
   await page.screenshot({ path: 'test-results/pwa.png', animations: 'disabled' })
   await tap('back', 'slots', 'slot:0', 'rename:0')
@@ -104,24 +133,28 @@ try {
     await page.evaluate(async () => {
       await (await navigator.serviceWorker.ready).update()
     })
-    await page.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting)
+    await waitForWorker(page, async () => !!(await navigator.serviceWorker.ready).waiting)
   }
   await page.close()
   if (!process.env.GAME_URL) {
     // Observe from outside the app scope so the waiting worker can activate without clients.
     const monitor = await context.newPage()
     await monitor.goto(new URL('/observer.html', url).href)
-    await monitor.waitForFunction(async (scope) => {
-      const registration = await navigator.serviceWorker.getRegistration(scope)
-      // Chrome can expose the old active registration briefly while promoting the waiting worker.
-      const keys = (await caches.keys()).filter((key) => key.startsWith('hotel-tycoon:' + scope + ':'))
-      return (
-        keys.length === 1 &&
-        keys[0].includes(':update-') &&
-        !registration?.waiting &&
-        registration?.active?.state === 'activated'
-      )
-    }, url)
+    await waitForWorker(
+      monitor,
+      async (scope) => {
+        const registration = await navigator.serviceWorker.getRegistration(scope)
+        // Chrome can expose the old active registration briefly while promoting the waiting worker.
+        const keys = (await caches.keys()).filter((key) => key.startsWith('hotel-tycoon:' + scope + ':'))
+        return (
+          keys.length === 1 &&
+          keys[0].includes(':update-') &&
+          !registration?.waiting &&
+          registration?.active?.state === 'activated'
+        )
+      },
+      url,
+    )
     await monitor.close()
   }
   await context.setOffline(true)
@@ -131,7 +164,7 @@ try {
   await tap('pause')
   assert.match(await page.locator('#content').innerText(), /ริมเลออฟไลน์/)
   await tap('pwa')
-  await page.getByRole('heading', { name: 'พร้อมเล่นออฟไลน์', exact: true }).waitFor()
+  await offlineReady()
   if (!process.env.GAME_URL) {
     const keys = await page.evaluate(() => caches.keys())
     assert.ok(keys.includes('another-game'))

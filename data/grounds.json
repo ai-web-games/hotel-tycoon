@@ -1,0 +1,30 @@
+{
+  "plotsPerSide": 4, "plotWidth": 168, "plotHeight": 125,
+  "demandInterval": 15, "temporaryHours": 9, "temporaryPay": 360,
+  "pack": 8, "maxPrice": 1000, "step": 10, "walkSpeed": 20,
+  "shifts": [5, 13, 21], "shiftHours": 9, "resale": 0.6,
+  "lifts": [
+    {"capacity": 2, "speed": 1, "price": 1800, "minutes": 150, "upkeep": 35},
+    {"capacity": 4, "speed": 1.5, "price": 2300, "minutes": 180, "upkeep": 50},
+    {"capacity": 8, "speed": 2, "price": 3400, "minutes": 240, "upkeep": 75}
+  ],
+  "roles": [
+    {"title":"พนักงานดูแลสระ","wage":300,"secondary":4},
+    {"title":"พ่อครัว","wage":420,"secondary":3},
+    {"title":"พนักงานเสิร์ฟ","wage":250,"secondary":6},
+    {"title":"บาริสต้า","wage":300,"secondary":2},
+    {"title":"เทรนเนอร์","wage":350,"secondary":0},
+    {"title":"พนักงานสปา","wage":370,"secondary":4},
+    {"title":"พนักงานขาย","wage":260,"secondary":2},
+    {"title":"พนักงานขับรถ","wage":340,"secondary":6}
+  ],
+  "services": [
+    {"title":"สระว่ายน้ำ","roles":[0],"price":1700,"minutes":150,"upkeep":35,"level":1,"fee":100,"capacity":6,"unit":"ที่","duration":40,"slots":0,"queue":0,"open":6,"close":20,"stock":0,"supply":"","action":"ว่ายน้ำ","color":"#147e98"},
+    {"title":"ภัตตาคาร","roles":[1,2],"price":2200,"minutes":180,"upkeep":60,"level":1,"fee":180,"capacity":4,"unit":"โต๊ะ","duration":35,"slots":0,"queue":3,"open":6,"close":22,"stock":35,"supply":"วัตถุดิบ","action":"ทานอาหาร","color":"#b95134"},
+    {"title":"คาเฟ่","roles":[3],"price":950,"minutes":90,"upkeep":20,"level":1,"fee":90,"capacity":1,"unit":"เคาน์เตอร์","duration":10,"slots":0,"queue":4,"open":6,"close":18,"stock":15,"supply":"เมล็ดกาแฟ","action":"รอเครื่องดื่ม","color":"#934a36"},
+    {"title":"ฟิตเนส","roles":[4],"price":1300,"minutes":120,"upkeep":25,"level":2,"fee":110,"capacity":3,"unit":"เครื่อง","duration":45,"slots":0,"queue":0,"open":6,"close":22,"stock":0,"supply":"","action":"ออกกำลังกาย","color":"#2e6886"},
+    {"title":"สปา","roles":[5],"price":2600,"minutes":210,"upkeep":55,"level":3,"fee":290,"capacity":1,"unit":"ห้อง","duration":45,"slots":60,"queue":1,"open":9,"close":21,"stock":0,"supply":"","action":"นวดสปา","color":"#775389"},
+    {"title":"มินิมาร์ท","roles":[6],"price":1100,"minutes":100,"upkeep":25,"level":1,"fee":80,"capacity":2,"unit":"ช่องจ่ายเงิน","duration":12,"slots":0,"queue":3,"open":6,"close":0,"stock":28,"supply":"สินค้า","action":"เลือกซื้อของ","color":"#33835d"},
+    {"title":"รถรับส่ง","roles":[7],"price":1900,"minutes":120,"upkeep":40,"level":2,"fee":130,"capacity":5,"unit":"ที่นั่ง","duration":35,"slots":60,"queue":0,"open":6,"close":22,"stock":0,"supply":"","action":"เดินทาง","color":"#b96a26"}
+  ]
+}

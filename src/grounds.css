@@ -1,0 +1,124 @@
+#sheet .grounds-banner,
+#sheet .grounds-candidate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #d5f2de;
+  border: 1px solid #badfcd;
+  border-radius: 17px;
+  padding: 12px;
+  margin: 8px 0;
+}
+#sheet .grounds-candidate {
+  flex-wrap: wrap;
+}
+#sheet .grounds-banner span,
+#sheet .grounds-candidate small {
+  font-size: 14px;
+}
+#sheet .grounds-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 9px 0;
+}
+#sheet .grounds-empty,
+#sheet .grounds-plot {
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  justify-items: center;
+  padding: 9px 4px;
+  min-height: 83px;
+}
+#sheet .grounds-empty {
+  background: #eff2cb;
+  border: 2px dashed #9bb684;
+  box-shadow: none;
+  font-size: 14px;
+  color: #37644b;
+}
+#sheet .grounds-empty strong {
+  display: grid;
+  place-items: center;
+  background: #fff9dc;
+  border-radius: 50%;
+  width: 33px;
+  height: 33px;
+  color: #2b7659;
+  font-size: 23px;
+}
+#sheet .grounds-plot svg {
+  width: 90px;
+}
+#sheet .grounds-plot small {
+  color: #58766b;
+}
+#sheet .grounds-choice {
+  justify-content: flex-start;
+  padding: 8px 12px;
+}
+#sheet .grounds-choice svg {
+  width: clamp(66px, 23vw, 96px);
+  flex: none;
+}
+#sheet .grounds-choice span {
+  flex: 1;
+}
+#sheet .grounds-preview {
+  background: linear-gradient(#b8e7ed 50%, #d0e8ac 50%);
+  border-radius: 19px;
+  padding: 6px;
+  text-align: center;
+}
+#sheet .grounds-preview svg {
+  display: block;
+  margin: auto;
+  width: min(72%, 228px);
+}
+#sheet .grounds-progress {
+  width: 100%;
+  accent-color: #178377;
+}
+#sheet .grounds-actions,
+#sheet .grounds-adjust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-block: 11px;
+}
+#sheet .grounds-actions button {
+  flex: 1 1 auto;
+  padding-inline: 8px;
+}
+#sheet .grounds-adjust {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  text-align: center;
+  align-items: center;
+}
+#sheet .grounds-adjust b {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+#sheet .grounds-error {
+  color: #a74026;
+}
+.grounds-yard {
+  font-family: 'Noto Sans Thai', Tahoma, sans-serif;
+}
+.grounds-yard [data-act] {
+  cursor: pointer;
+  pointer-events: all;
+}
+.grounds-yard [data-act]:focus-visible {
+  outline: 3px solid #ffbf2d;
+}
+.grounds-yard text {
+  user-select: none;
+  pointer-events: none;
+}
+.grounds-people {
+  pointer-events: none;
+}

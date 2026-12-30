@@ -1,3 +1,7 @@
+import * as Market from './market'
+import * as Grounds from './grounds'
+import * as Rooms from './rooms'
+import * as Campus from './campus'
 import * as C from './calendar'
 import * as B from './business'
 import * as P from './portal'
@@ -13,6 +17,9 @@ import * as X from './world'
 import * as D from './desk'
 import * as T from './team'
 import { scrollFloors } from './art'
+import './market.css'
+import './grounds.css'
+import './growth.css'
 import './expansion.css'
 import { economy as E, rules } from './data'
 const { clock, service: serviceRules } = rules
@@ -51,6 +58,7 @@ let g: Game = M.createGame(),
   waiting = true,
   temporary = false,
   busy = false
+let draftSlot = 0
 let dialog = '',
   stack: string[] = [],
   pending: Game | null = null,
@@ -79,6 +87,7 @@ $('app').innerHTML =
  <button id="bell" data-act="service" aria-label="แขกรอรับบริการ">${icon('bell')}</button>
  <button id="hint" data-act="service" hidden>แตะรับแขก</button>
  </div>
+ <div id="growthBar" hidden><button data-act="jobs" id="attention"></button><button id="hold" data-act="decision"></button></div>
  <button id="task" data-act="queue"><span class="portrait">${portrait}</span>
  <span class="activity"><span><b id="job"></b><b id="pct"></b></span><span class="track"><span id="fill"></span></span></span>
  <span class="list">${icon('list')}<b id="count"></b></span></button>
@@ -90,6 +99,185 @@ $('app').innerHTML =
  <div id="veil" hidden><section id="sheet" role="dialog" aria-modal="true" aria-labelledby="title"><div id="top"></div><div id="content"></div></section></div>
  <aside id="notice" role="status" hidden></aside>
  <input type="file" id="file" hidden accept="application/json,.json">`
+Grounds.setPerson(person)
+Campus.mount($('scene'), () => g)
+function outstanding() {
+  return X.branches(g).reduce((n, b) => n + (b.pending?.length ?? 0) + (b.issue ? 1 : 0), 0)
+}
+function trackDecision() {
+  if (g.growth && X.blocker(g)) g.decisionHold = true
+}
+function alerts() {
+  return X.branches(g).flatMap((b) => {
+    const stock = M.stock(b)
+    const warning = b === g && g.growth ? Market.loanWarning(g) : ''
+    const problems = stock.alerts.length ? ['ผ้าหรือของใช้ใกล้หมด'] : []
+    if (b.growth) problems.push(...Grounds.problems(b))
+    if (warning) problems.unshift(warning)
+    if (b.rooms.some((r) => !r.stay && !r.build && r.dirt.some(Boolean) && !M.roomTask(b, r.no))) {
+      if (!stock.linen || !stock.kits) problems.push('เก็บห้องไม่ได้ · เช็กผ้าและของใช้')
+      else if (!b.actors.some((a) => X.ready(b, a, 1))) problems.push('รอคนเก็บห้อง')
+    }
+    if (b.guests.some((v) => !M.guestJob(b, v))) problems.push('แขกรอบริการ')
+    return problems.map((text) => ({ b, text }))
+  })
+}
+// Keep expanded sections while navigating into a room or a management form.
+const expanded = new Map<string, boolean>()
+function accordion(key: string, title: string, caption: string, content: string, initial = false) {
+  const open = expanded.get(key) ?? initial
+  return (
+    '<details class="category" data-section="' +
+    key +
+    '" ' +
+    (open ? 'open' : '') +
+    '><summary>' +
+    '<span>' +
+    title +
+    '</span>' +
+    (caption ? '<small>' + caption + '</small>' : '') +
+    '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 7 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>' +
+    '<div class="categoryItems">' +
+    content +
+    '</div></details>'
+  )
+}
+$('content').addEventListener(
+  'toggle',
+  (e) => {
+    const el = e.target
+    if (el instanceof HTMLDetailsElement && el.dataset.section && el.isConnected)
+      expanded.set(el.dataset.section, el.open)
+  },
+  true,
+)
+function roomList() {
+  const line = (r: Room) =>
+    row('ห้อง ' + r.no, 'room:' + r.no, M.status(g, r), X.rentable(r) ? baht(C.rate(g, r)) : '')
+  if (!g.growth || g.rooms.length <= 5) return g.rooms.map(line).join('')
+  const levels = Array.from(new Set(g.rooms.map((r) => X.floorNo(r.no)))).sort((a, b) => a - b)
+  return (
+    '<div class="categories">' +
+    levels
+      .map((f) => {
+        const rooms = g.rooms.filter((r) => X.floorNo(r.no) === f)
+        const ready = rooms.filter((r) => X.rentable(r) && !r.stay && M.status(g, r) === 'ว่าง').length
+        const count = rooms.filter(X.rentable).length
+        const dirty = rooms.filter((r) => r.dirt.some(Boolean)).length
+        const caption = count
+          ? 'ว่าง ' + ready + '/' + count + (dirty ? ' · รอเก็บ ' + dirty : '')
+          : 'กำลังก่อสร้าง'
+        return accordion(
+          'floor-' + X.branchId(g) + '-' + f,
+          'ชั้น ' + f,
+          caption,
+          rooms.map(line).join(''),
+          dirty > 0,
+        )
+      })
+      .join('') +
+    '</div>'
+  )
+}
+function management() {
+  const build =
+    '<div class="quickManage">' +
+    btn('ผังและก่อสร้าง', 'x:plan') +
+    btn('ระบบหลังบ้าน', 'biz:facilities') +
+    btn('สาขาและรางวัล', 'x:network') +
+    btn('พักกิจการ / ขาย', 'biz:close') +
+    '</div>'
+  const stock =
+    row('คลังและซักรีด', 'stock', 'ผ้า ' + g.linen + ' ชุด · ของใช้ ' + g.kits + ' ชุด') +
+    row('จัดซื้อ ซ่อมบำรุง และซักรีด', 'x:ops', 'งบรายวันและระบบอัตโนมัติ') +
+    row('อุปกรณ์และปรับปรุง', 'invest', 'คอมพิวเตอร์ · คิวช่าง')
+  const policies =
+    row('ฤดูกาลและราคาห้อง', 'biz:pricing', 'ทำเล · ราคาข้ามฤดู · เข้าพักช่วงดึก') +
+    row('นโยบายบริการ', 'x:rules', 'กะดึก · การจอง · แจ้งเตือน') +
+    row('มอบหมายงาน', 'staff', 'ต้อนรับ · ทำความสะอาด · งานเจ้าของ')
+  const accounts =
+    row('บัญชีและรายงาน', 'ledger', 'เปรียบเทียบผลทุกสาขา') +
+    row('ประวัติกิจการและเงินกู้', 'biz:assets') +
+    row('จัดการเซฟ', 'slots')
+  if (!g.growth)
+    return (
+      section('โรงแรมและสาขา') +
+      build +
+      section('งานประจำสาขา') +
+      stock +
+      policies +
+      section('การเงินและข้อมูล') +
+      accounts
+    )
+  const quick =
+    '<div class="quickManage">' +
+    btn('ตลาดโรงแรม', 'market:buy') +
+    btn('สินเชื่อ', 'market:loans') +
+    btn('พื้นที่และลิฟต์', 'grounds:home') +
+    btn('งานทุกสาขา', 'jobs') +
+    '</div>'
+  return (
+    section(esc(g.company?.companyName ?? 'บริษัท')) +
+    quick +
+    '<div class="categories">' +
+    accordion('build', 'โรงแรมและสาขา', X.branches(g).length + ' สาขา', build) +
+    accordion(
+      'stock',
+      'งานประจำสาขา',
+      'ผ้า ' + g.linen + ' · ของใช้ ' + g.kits,
+      stock,
+      !!M.stock(g).alerts.length,
+    ) +
+    accordion('rules', 'ราคาและนโยบาย', '', policies) +
+    accordion('accounts', 'บัญชี รายงาน และเซฟ', '', accounts) +
+    '</div>'
+  )
+}
+function jobsPanel() {
+  let out = X.blocker(g) ? ok('รอตัดสินใจ ' + outstanding() + ' เรื่อง', 'decision') : ''
+  for (const b of X.branches(g)) {
+    out += section(esc(b.name))
+    const id = X.branchId(b)
+    for (const a of alerts().filter((a) => a.b === b)) {
+      out += row(
+        a.text,
+        'jump:' +
+          id +
+          ':' +
+          (a.text.startsWith('บริการ · ')
+            ? 'grounds:home'
+            : a.text === Market.loanWarning(g)
+              ? 'market:loans'
+              : a.text.includes('แขก')
+                ? 'service'
+                : a.text.includes('คนเก็บ')
+                  ? 'staff'
+                  : 'stock'),
+      )
+    }
+    for (const a of b.actors)
+      if (a.current || a.queue.length || a.held.length)
+        out += row(
+          esc(T.employeeName(b, a)),
+          'jump:' + id + ':queue',
+          a.current ? M.label(a.current) : 'พักงานไว้',
+          a.current ? M.percent(a.current) + '%' : '',
+        )
+    for (const n of b.renovations)
+      out += row('ช่าง · ห้อง ' + n, 'jump:' + id + ':room:' + n, M.renovation(b, n)?.label)
+    out += row('ดูสาขานี้', 'jump:' + id + ':hotel', P.status(b))
+  }
+  return out
+}
+const modes = ['สั่งเอง', 'ช่วยเมื่อขาดคน', 'ทำงานอัตโนมัติ']
+function ownerPanel() {
+  return (
+    section('เจ้าของ · ' + modes[M.ownerMode(M.ownerSite(g))]) +
+    '<div class="types">' +
+    modes.map((m, n) => btn(m, 'owner:' + n, n === M.ownerMode(M.ownerSite(g)) ? 'picked' : '')).join('') +
+    '</div>'
+  )
+}
 function toast(msg: string) {
   $('notice').textContent = msg
   $('notice').hidden = false
@@ -139,14 +327,18 @@ function render() {
       ' · ' +
       (shift ? 'กำลังรับงาน · เหลือ ' + Math.ceil(shift - g.time) + ' นาที' : 'พร้อมเริ่มกิจการครั้งใหม่') +
       '</p>' +
+      (g.growth && Market.loanWarning(g) ? info(esc(Market.loanWarning(g))) : '') +
       ok('งานและเงินทุน', 'biz:assets') +
-      btn('เปิดโรงแรมใหม่ · ' + baht(E.branch), 'x:new', 'full', !!shift || g.money < E.branch) +
+      (g.growth
+        ? btn('ตลาดโรงแรม', 'market:buy', 'full', !!shift) + btn('สินเชื่อบริษัท', 'market:loans', 'full')
+        : btn('เปิดโรงแรมใหม่ · ' + baht(E.branch), 'x:new', 'full', !!shift || g.money < E.branch)) +
       '</div>'
     if (officeMarkup !== content) {
       $('officeView').innerHTML = content
       officeMarkup = content
     }
-  } else draw(g)
+  } else if (g.growth) Campus.render(g)
+  else draw(g)
   document.body.classList.toggle('office', !!g.office)
   hide($('branchStrip'), !g.company?.others.length && !B.closed(g))
   const travel = g.company?.journey
@@ -161,7 +353,17 @@ function render() {
             ? ' · ระยะไกล'
             : ' · เจ้าของอยู่ที่นี่'),
     )
-  workerHits()
+  document.body.classList.toggle('growth', !!g.growth)
+  document.body.classList.toggle('opening', !loaded)
+  if (!g.growth) workerHits()
+  const held = !!g.decisionHold,
+    decisions = outstanding()
+  hide($('growthBar'), !g.growth || (!!g.office && !held))
+  hide($('hold'), !held)
+  if (held) set('hold', decisions ? 'หยุดเวลา · รอตอบ ' + decisions + ' เรื่อง  ›' : '▶ เล่นต่อ')
+  const need = g.growth && !held && !g.office ? alerts() : []
+  hide($('attention'), !need.length)
+  if (need.length) set('attention', need[0].text + (need.length > 1 ? ' +' + (need.length - 1) : '') + '  ›')
   hide($('bookingTap'), !g.computer)
   const requests = M.bookingRequests(g).length
   set('bookRequests', requests ? String(requests) : '')
@@ -169,6 +371,7 @@ function render() {
   set('supplyDot', low ? String(low) : '')
   const hint = !(waiting && !dialog && g.time === 0 && g.guests.length > 0)
   if ($('hint').hidden !== hint) $('hint').hidden = hint
+  if (g.growth) hide($('hint'), true)
   const a = g.actors.find((a) => a.current || a.held.length || a.queue.length) ?? g.actors[0]
   const j = a.current
   const site = g.crew?.to || g.renovations[0]
@@ -260,6 +463,9 @@ async function save(force = false) {
 function open(name: string, remember = false) {
   if (remember && dialog) stack.push(dialog)
   else if (!remember) stack = []
+  if (g.growth && name === 'x:plan') name = 'space:plan'
+  if (g.growth && name === 'x:new') name = 'market:buy'
+  if (g.growth && (name === 'issue' || name === 'urgent')) trackDecision()
   dialog = name
   if (dialog) {
     $('notice').hidden = true
@@ -277,13 +483,19 @@ function show() {
     m = +y
   $('sheet').classList.toggle('fullDesigner', dialog.startsWith('x:editor'))
   const [title, body] =
-    page === 'biz'
-      ? P.panel(g, dialog)
-      : page === 'x'
-        ? D.panel(g, dialog)
-        : page === 'team'
-          ? T.teamScreen(g, dialog)
-          : menu(page, n, m)
+    page === 'market'
+      ? Market.panel(g, dialog)
+      : page === 'space'
+        ? Rooms.panel(g, dialog)
+        : page === 'grounds'
+          ? Grounds.panel(g, dialog)
+          : page === 'biz'
+            ? P.panel(g, dialog)
+            : page === 'x'
+              ? D.panel(g, dialog)
+              : page === 'team'
+                ? T.teamScreen(g, dialog)
+                : menu(page, n, m)
   const lock =
     dialog === 'biz:migration' ||
     ['report', 'urgent', 'issue', 'error'].includes(page) ||
@@ -292,8 +504,15 @@ function show() {
   $('top').innerHTML =
     (stack.length ? btn('‹', 'back', 'round') : '') +
     `<h2 id="title">${title}</h2>` +
-    (!lock ? btn('×', 'close', 'round') : '')
-  $('content').innerHTML = body
+    (g.growth && (page === 'urgent' || page === 'issue')
+      ? btn('พับไว้', 'fold', 'foldBtn')
+      : !lock
+        ? btn('×', 'close', 'round')
+        : '')
+  $('content').innerHTML =
+    (g.growth && dialog === 'team'
+      ? row('ทีมบริการและพื้นที่', 'grounds:home', 'จัดกะ · จ้างพนักงานประจำบริการ')
+      : '') + body
   $('content').scrollTop = 0
 }
 function close() {
@@ -303,7 +522,14 @@ function close() {
   }
   if (loaded && !g.calendar) return open('biz:migration')
   const blocked = blockingPanel()
-  if (blocked) {
+  if (blocked && !g.folded) {
+    if (g.growth && dialog === blocked) {
+      g.folded = true
+      mark()
+      void save()
+      open('')
+      return
+    }
     open(blocked)
     return
   }
@@ -347,7 +573,10 @@ function lightControls(r: Room) {
 }
 function roomMenu(r: Room) {
   if (r.build) return D.panel(g, 'x:building:' + r.no)[1]
-  if (r.layout?.type === 6) return D.panel(g, 'x:choose:' + r.no)[1]
+  if (r.layout?.type === 6)
+    return g.growth
+      ? Rooms.panel(g, 'space:place:' + X.floorNo(r.no) + ':1')[1]
+      : D.panel(g, 'x:choose:' + r.no)[1]
   if (!X.rentable(r)) return D.panel(g, 'x:property:' + r.no)[1]
   const n = r.no,
     job = M.roomTask(g, n)
@@ -364,6 +593,9 @@ function roomMenu(r: Room) {
         ? routines.map((p) => M.activityNames[p.activity]).join(' · ')
         : M.status(g, r))
   let text =
+    (g.growth
+      ? row('ตกแต่งห้อง', 'space:decorate:' + n, 'เลือกจากรูป · จัดวางให้อัตโนมัติ', r.layout?.span + ' ช่อง')
+      : '') +
     stat('สถานะ', activity) +
     lightControls(r) +
     stat('รองรับผู้เข้าพัก', X.capacity(r) + ' คน') +
@@ -729,11 +961,17 @@ function inputName(s: string) {
 }
 function slotMenu() {
   return (
+    (vault.slots.some((s) => s.current || s.backup || s.previous)
+      ? row('ล้างเซฟในเครื่องทั้งหมด', 'resetAll', '3 ช่องและสำเนา · ต้องยืนยันก่อนล้าง')
+      : '') +
     vault.slots
       .map((s, i) => {
         const data = safe(s.current)
         return row(
-          i + 1 + ' · ' + (data ? esc(data.name) : s.current ? 'ข้อมูลเสียหาย' : 'ช่องว่าง'),
+          i +
+            1 +
+            ' · ' +
+            (data ? esc(data.company?.companyName ?? data.name) : s.current ? 'ข้อมูลเสียหาย' : 'ช่องว่าง'),
           'slot:' + i,
           data
             ? C.date(data) + ' · ' + M.clock(data) + ' · ' + baht(data.money)
@@ -760,15 +998,7 @@ function slotDetail(n: number) {
         ok('เล่นต่อ', 'load:' + n) +
         inline(btn('เปลี่ยนชื่อ', 'rename:' + n) + btn('ส่งออกไฟล์', 'export:' + n))
       : !s.current
-        ? inputName(rules.start.hotelName + ' ' + (n + 1)) +
-          ok('เริ่มเกมใหม่', 'new:' + n) +
-          (rules.limits.maxFloors >= 4
-            ? row(
-                'ลองบริหารโรงแรม 4 ชั้น',
-                'sample:' + n,
-                'ทุน ' + baht(E.showcaseCash) + ' · มีทีมงาน คอมพิวเตอร์ และห้องซักรีด',
-              )
-            : '')
+        ? ok('ตั้งบริษัทใหม่', 'found:' + n)
         : info('เซฟนี้เปิดไม่ได้ ลองกู้สำเนาหรือนำเข้าไฟล์')) +
     btn('นำเข้าไฟล์เซฟ', 'import:' + n, 'full') +
     (safe(s.previous) ? btn('กู้คืนจากรุ่นก่อนหน้า', 'restore:' + n + ':0', 'full') : '') +
@@ -803,17 +1033,29 @@ function menu(page: string, n: number, m: number): [string, string] {
           (b !== g ? btn('ไปดูสาขานี้', 'inspect:' + X.branchId(b), 'plain') : ''),
       ]
     }
+    case 'jobs':
+      return ['งานทุกสาขา', jobsPanel()]
+    case 'resetAll':
+      return [
+        'ล้างเซฟทุกช่องในเครื่อง',
+        info(
+          'ลบกิจการทั้ง 3 ช่อง สำเนาย้อนหลัง และสำเนาก่อนนำเข้าในเบราว์เซอร์นี้ถาวร ไฟล์ที่ส่งออกและโหมดประหยัดแบตจะยังอยู่',
+        ) +
+          btn('ยืนยันล้างทั้งหมดและเริ่มใหม่', 'wipe', 'danger full') +
+          btn('กลับ', 'back', 'full'),
+      ]
     case 'hotel':
       return [
         'โรงแรม',
         info(esc(g.name) + ' · ' + badge('ช่อง ' + (key + 1))) +
           (B.closed(g) ? row(P.status(g), 'biz:close', 'จัดการยอดจอง พนักงาน หรือเปิดใหม่') : '') +
+          (g.growth
+            ? row('งานทุกสาขา', 'jobs', 'ดูงานค้างและแก้ปัญหา') +
+              row('เจ้าของ · ' + modes[M.ownerMode(M.ownerSite(g))], 'staff', 'เปลี่ยนโหมดทำงาน') +
+              row('อัปเกรดลิฟต์', 'grounds:lift')
+            : '') +
           row('ผังและการก่อสร้าง', 'x:plan', 'เพิ่มชั้น · สร้างห้อง · คลังเฟอร์นิเจอร์') +
-          g.rooms
-            .map((r) =>
-              row('ห้อง ' + r.no, 'room:' + r.no, M.status(g, r), X.rentable(r) ? baht(C.rate(g, r)) : ''),
-            )
-            .join('') +
+          roomList() +
           loungeRow() +
           row('คิวงานและการพักผ่อน', 'queue') +
           row('จัดการเซฟ', 'slots'),
@@ -847,7 +1089,11 @@ function menu(page: string, n: number, m: number): [string, string] {
     case 'booking':
       return g.computer ? ['Booking · ปฏิทินจอง', calendar(n)] : ['บริการ', service()]
     case 'service':
-      return ['บริการ', service()]
+      return [
+        'บริการ',
+        (g.growth ? row('สิ่งอำนวยความสะดวก', 'grounds:home', 'จัดการพื้นที่ · จ้างทีมบริการ') : '') +
+          service(),
+      ]
     case 'guest':
       return [guestName(v), guestMenu(v)]
     case 'offer':
@@ -891,27 +1137,13 @@ function menu(page: string, n: number, m: number): [string, string] {
           stat(C.location(g).name + ' · ' + P.status(g), baht(g.money)) +
           '</div>' +
           (supplyWarning() || '') +
-          section('โรงแรมและสาขา') +
-          '<div class="quickManage">' +
-          btn('ผังและก่อสร้าง', 'x:plan') +
-          btn('ระบบหลังบ้าน', 'biz:facilities') +
-          btn('สาขาและรางวัล', 'x:network') +
-          btn('พักกิจการ / ขาย', 'biz:close') +
-          '</div>' +
-          section('งานประจำสาขา') +
-          row('คลังและซักรีด', 'stock', 'ผ้า ' + g.linen + ' ชุด · ของใช้ ' + g.kits + ' ชุด') +
-          row('จัดซื้อ ซ่อมบำรุง และซักรีด', 'x:ops', 'งบรายวันและระบบอัตโนมัติ') +
-          row('อุปกรณ์และปรับปรุง', 'invest', 'คอมพิวเตอร์ · คิวช่าง') +
-          row('ฤดูกาลและราคาห้อง', 'biz:pricing', 'ทำเล · ราคาข้ามฤดู · เข้าพักช่วงดึก') +
-          row('นโยบายบริการ', 'x:rules', 'กะดึก · การจอง · แจ้งเตือน') +
-          row('มอบหมายงาน', 'staff', 'ต้อนรับ · ทำความสะอาด · งานเจ้าของ') +
-          section('การเงินและข้อมูล') +
-          row('บัญชีและรายงาน', 'ledger', 'เปรียบเทียบผลทุกสาขา') +
-          row('ประวัติกิจการและเงินกู้', 'biz:assets') +
-          row('จัดการเซฟ', 'slots'),
+          management(),
       ]
     case 'ledger':
-      return ['บัญชีโรงแรม', ledger()]
+      return [
+        'บัญชีโรงแรม',
+        (g.growth ? row('สินเชื่อบริษัท', 'market:loans', 'ค่างวด · วงเงินคงเหลือ') : '') + ledger(),
+      ]
     case 'invest':
       return ['ลงทุนและจ้างคน', invest()]
     case 'confirm':
@@ -997,14 +1229,15 @@ function menu(page: string, n: number, m: number): [string, string] {
       const policy = (s: string, cmd: string, on: boolean) => row(s, 'toggle:' + cmd, '', on ? 'เปิด' : 'ปิด')
       return [
         'พนักงานและนโยบาย',
-        row('ทีมงานและตารางกะ', 'team', 'ทักษะ · ความสัมพันธ์ · กะงาน') +
+        (g.growth ? ownerPanel() : '') +
+          row('ทีมงานและตารางกะ', 'team', 'ทักษะ · ความสัมพันธ์ · กะงาน') +
           g.actors
             .map((a) => stat(T.employeeName(g, a), a.current ? M.label(a.current) : idleLabel(a)))
             .join('') +
-          (M.staff(g, 1) ? policy('เก็บห้องอัตโนมัติ', 'autoClean', g.autoClean) : '') +
-          (M.staff(g, 2)
+          (T.staffAssigned(g, 1) ? policy('เก็บห้องอัตโนมัติ', 'autoClean', g.autoClean) : '') +
+          (T.staffAssigned(g, 2)
             ? policy('ต้อนรับแขกอัตโนมัติ', 'autoDesk', g.autoDesk) +
-              policy('เจ้าของช่วยเก็บห้องเมื่อว่าง', 'autoHelp', g.autoHelp) +
+              (g.growth ? '' : policy('เจ้าของช่วยเก็บห้องเมื่อว่าง', 'autoHelp', g.autoHelp)) +
               (g.computer
                 ? policy('รับจองอัตโนมัติ', 'autoBook', g.autoBook)
                 : info('ซื้อคอมพิวเตอร์เพื่อเริ่มรับจองออนไลน์'))
@@ -1072,7 +1305,12 @@ function menu(page: string, n: number, m: number): [string, string] {
               ? 'อย่าลืมส่งออกไฟล์ก่อนปิดเกม'
               : '<span id="saveStatus">' + (dirty ? 'กำลังบันทึก' : saved) + '</span>',
           ) +
-          ok('เล่นต่อ', 'close') +
+          (!g.growth && !temporary
+            ? row('เริ่มบริษัทใหม่', 'slots', 'ใช้ช่องว่างหรือล้างทั้ง 3 ช่องหลังยืนยัน')
+            : '') +
+          (g.decisionHold
+            ? ok(outstanding() ? 'กลับไปตอบ' : 'เล่นต่อ', 'decision')
+            : ok('เล่นต่อ', 'close')) +
           row('ความเร็วเกม', 'clock', '', g.speed + '×') +
           row(
             'ประหยัดแบต',
@@ -1106,6 +1344,23 @@ function menu(page: string, n: number, m: number): [string, string] {
       ]
     }
     case 'help':
+      if (g.growth)
+        return [
+          'วิธีเล่น',
+          section('1 · ให้ทีมรับงาน') +
+            info(
+              'แตะเจ้าของเพื่อเลือกโหมดทำงาน ทีมงานรับงานหลักเองตามกะ แตะแถบแจ้งเตือนเพื่อดูงานที่ติดขัด',
+            ) +
+            section('2 · ขยายโรงแรม') +
+            info(
+              'ปัดหรือลากที่ตึก ใช้สองนิ้วซูม แตะช่อง + เพื่อสร้างห้อง แตะห้องแล้วเลือกรูปของตกแต่ง ปัดซ้ายขวาเพื่อสร้างบริการ',
+            ) +
+            section('3 · วางแผนลงทุน') +
+            info('เข้าเมนูบริหารเพื่อดูสินเชื่อและซื้อสาขาจากตลาด ทุกสาขาใช้เงินกองกลางเดียวกัน') +
+            section('4 · พับเรื่องรอตอบ') +
+            info('ยังจัดการงานอื่นได้ขณะหยุดเวลา เมื่อตอบครบแล้วแตะเล่นต่อที่แถบลอย') +
+            ok('กลับ', 'close'),
+        ]
       return [
         'วิธีเล่น',
         section('1 · แตะกระดิ่งรับแขก') +
@@ -1122,7 +1377,7 @@ function menu(page: string, n: number, m: number): [string, string] {
           info(
             'บริหาร → ผังและก่อสร้าง เลือกชั้นและจัดห้อง หรือเปิดเมนูทีมงานเพื่อวางแผนพนักงาน ดูเวลาเดินทางก่อนส่งเจ้าของไปช่วยสาขาอื่น',
           ) +
-          info('อยากลองระบบใหม่ทันที ให้เลือกจัดการเซฟ → ช่องว่าง → ลองบริหารโรงแรม 4 ชั้น') +
+          info('เริ่มบริษัทใหม่ที่ จัดการเซฟ → ช่องว่าง → ตั้งบริษัทใหม่') +
           ok('กลับไปเล่น', 'close'),
       ]
     case 'slots':
@@ -1203,6 +1458,7 @@ function menu(page: string, n: number, m: number): [string, string] {
 async function loadSlot(n: number) {
   const s = safe(vault.slots[n].current)
   if (!s) throw new Error('ไม่มีเซฟที่เปิดได้')
+  expanded.clear()
   g = structuredClone(s)
   key = n
   loaded = true
@@ -1213,6 +1469,7 @@ async function loadSlot(n: number) {
   lastNote = g.noteId
   lastSave = performance.now()
   remember()
+  trackDecision()
   close()
 }
 let importKey = 0
@@ -1241,10 +1498,88 @@ async function action(command: string) {
     waiting = false
     void save()
   }
+  if (g.growth && ['serve', 'decline', 'reschedule', 'book', 'guest', 'offer'].includes(a)) {
+    if (!v) return close()
+    if (M.waitingDecision(g, v)) {
+      g.folded = false
+      return open(blockingPanel())
+    }
+  }
   if (g.office && ['team', 'manage', 'hotel', 'service'].includes(a)) return open('biz:assets')
   if (g.business?.mode === 'paused' && ['service', 'queue', 'clean', 'rest', 'doClean', 'serve'].includes(a))
     return open('biz:close', true)
   switch (a) {
+    case 'found':
+      if (vault.slots[n]?.current) return
+      draftSlot = n
+      Market.act(g, 'market:start')
+      return open('market:start', true)
+    case 'market': {
+      const result = Market.act(g, command)
+      if (result.error) return toast(result.error)
+      if (result.game) {
+        if (temporary) {
+          g = result.game
+          loaded = true
+          return close()
+        }
+        if (vault.slots[draftSlot]?.current) return toast('เลือกช่องว่างก่อนเริ่มใหม่')
+        await vault.write(draftSlot, result.game)
+        return loadSlot(draftSlot)
+      }
+      if (!result.page) return changed()
+      if (x === 'sign' || x === 'revise') return changed('', result.page)
+      return open(result.page, result.page !== 'slots' && result.page !== dialog)
+    }
+    case 'grounds':
+    case 'space': {
+      const result = a === 'grounds' ? Grounds.act(g, command) : Rooms.act(g, command)
+      if (result.error) return toast(result.error)
+      mark()
+      void save()
+      if (!result.page) return close()
+      if (result.page === dialog) {
+        const top = $('content').scrollTop
+        show()
+        $('content').scrollTop = top
+        if (x === 'save') toast('บันทึกแบบห้องแล้ว')
+        return
+      }
+      return open(result.page, true)
+    }
+    case 'wipe':
+      if (dialog !== 'resetAll') return
+      await vault.resetAll()
+      g = M.createGame()
+      loaded = false
+      temporary = false
+      dirty = false
+      waiting = true
+      pending = null
+      key = draftSlot = 0
+      return open('market:start')
+    case 'fold':
+      g.folded = true
+      g.decisionHold = true
+      return changed()
+    case 'decision': {
+      const which = blockingPanel()
+      g.folded = false
+      g.decisionHold = !!which
+      return changed('', which)
+    }
+    case 'owner':
+      M.ownerSite(g).ownerMode = n as 0 | 1 | 2
+      mark()
+      void save()
+      return show()
+    case 'jump': {
+      const reason = X.switchView(g, n)
+      if (reason) return toast(reason)
+      mark()
+      void save()
+      return open(command.split(':').slice(2).join(':'), true)
+    }
     case 'do': {
       const [error, dest] = P.act(g, command)
       if (error) return toast(error)
@@ -1303,7 +1638,14 @@ async function action(command: string) {
     }
     case 'remote': {
       const b = X.blocker(g)!
+      if (dialog !== 'urgent' || !b?.pending?.length) return
+      if (n && b.pending[0].amount && b.pending[0].amount > g.money)
+        return toast('เงินกองกลางไม่พอ · พับไว้เพื่อจัดการเงิน')
       X.remote(g, b, () => X.answer(b, !!n))
+      if (g.growth) {
+        g.folded = true
+        g.decisionHold = true
+      }
       return changed()
     }
     case 'close':
@@ -1363,8 +1705,13 @@ async function action(command: string) {
       return changed('', v.online && !v.booked ? 'booking:' + v.due : '')
     case 'answer': {
       const b = X.blocker(g)!,
-        choice = b.issue
+        choice = b?.issue
+      if (dialog !== 'issue' || !choice) return
       X.remote(g, b, () => M.answer(b, !!n))
+      if (g.growth) {
+        g.folded = true
+        g.decisionHold = true
+      }
       if (n && choice?.type === 'other') {
         if (g !== b) X.switchView(g, X.branchId(b))
         return changed('', 'guest:' + choice.id)
@@ -1387,24 +1734,13 @@ async function action(command: string) {
       return open(a, true)
     case 'load':
       return loadSlot(n)
-    case 'sample':
-    case 'new':
     case 'setname': {
       if (!input()) return toast('ระบุชื่อโรงแรม')
-      if (a !== 'setname' && vault.slots[n].current) return
-      const s =
-        a === 'sample'
-          ? X.showcase(input())
-          : a === 'new'
-            ? M.createGame(input())
-            : structuredClone(safe(vault.slots[n].current)!)
+      const s = structuredClone(safe(vault.slots[n].current)!)
       s.name = input()
       await vault.write(n, s)
-      if (a === 'setname') {
-        if (n === key && loaded) g.name = s.name
-        return back()
-      }
-      return loadSlot(n)
+      if (n === key && loaded) g.name = s.name
+      return back()
     }
     case 'erase': {
       await vault.write(n, null)
@@ -1440,7 +1776,7 @@ async function action(command: string) {
     case 'temporary':
       err = ''
       temporary = true
-      loaded = true
+      if (!loaded) return open('market:start')
       close()
       return
     case 'refresh':
@@ -1588,14 +1924,12 @@ async function init() {
     } catch {}
     if (!vault.slots[selected]?.current) selected = vault.slots.findIndex((s) => s.current)
     if (selected < 0) {
-      await vault.write(0, g)
-      loaded = true
-      remember()
-      saved = 'บันทึกแล้ว'
+      draftSlot = 0
+      open('market:start')
     } else if (!safe(vault.slots[selected].current)) open('slots')
     else {
       await loadSlot(selected)
-      waiting = g.time === 0
+      waiting = !g.growth && g.time === 0
     }
   } catch (e) {
     err = (e as Error).message

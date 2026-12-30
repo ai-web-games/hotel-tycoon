@@ -7,6 +7,9 @@ import catalog from '../data/catalog.json'
 import guests from '../data/guests.json'
 import staff from '../data/staff.json'
 import economy from '../data/economy.json'
+import market from '../data/market.json'
+import grounds from '../data/grounds.json'
+import building from '../data/building.json'
 import goalData from '../data/goals.json'
 
 function check(ok: unknown, label: string): asserts ok {
@@ -377,8 +380,9 @@ export function readTables(source: typeof tables) {
         const [start, len, pause] = shift
         return (
           shift.length === 3 &&
-          nonnegative(start) &&
-          nonnegative(len) &&
+          inRange(start, -60, 1440) &&
+          inRange(len, 0, 1440) &&
+          (start >= 0 || start + len > 0) &&
           start + len <= 1440 &&
           (i === 3 ? len === 0 : len >= staff.shifts.minShift) &&
           (pause === -1 || (nonnegative(pause) && pause + staff.shifts.breakMinutes <= len))
@@ -507,3 +511,86 @@ export function validateManagement(c = calendar, b = business, pools = names) {
   check(ratio(b.valuation.depreciation), 'business.valuation.depreciation')
 }
 validateManagement()
+
+export function validateGrowth(grid = building, area = grounds, company = market) {
+  // Five positions are encoded by both the scene and schema 4.
+  check(grid.cells === 5 && grid.widths.join() === '1,2,3,5', 'building.widths')
+  check(
+    grid.widths.every(
+      (w) =>
+        positive(grid.prices[w]) &&
+        Number.isFinite(grid.rates[w]) &&
+        inRange(grid.beds[w], 1, formatLimits.guests),
+    ),
+    'building.beds',
+  )
+  check(
+    grid.partyWeights.length >= Math.max(...grid.beds) && grid.partyWeights.every(positive),
+    'building.partyWeights',
+  )
+  check(
+    grid.elevatorX > 350 && grid.elevatorX < 390 && grid.travelScale > 0 && grid.doorsMinutes >= 0,
+    'building.elevatorX',
+  )
+  check(
+    area.lifts.length === 3 &&
+      area.lifts.every(
+        (l) =>
+          positive(l.capacity) &&
+          positive(l.price) &&
+          positive(l.minutes) &&
+          l.speed > 0 &&
+          nonnegative(l.upkeep),
+      ),
+    'grounds.lifts',
+  )
+  check(
+    area.services.length === 7 &&
+      area.services.every(
+        (s) =>
+          labelOK(s.title) &&
+          positive(s.price) &&
+          positive(s.minutes) &&
+          positive(s.capacity) &&
+          positive(s.duration) &&
+          inRange(s.level, 1, 3) &&
+          s.roles.every((r) => !!area.roles[r]) &&
+          inRange(s.fee, 0, area.maxPrice),
+      ),
+    'grounds.services',
+  )
+  check(
+    positive(company.rotationDays) && company.tiers.length === 3 && company.tiers.every((t) => t.length),
+    'market.tiers',
+  )
+  check(
+    company.levels.length === 3 &&
+      company.levels.every((l) => positive(l.funds) && company.tiers[0].every((o) => o.price <= l.funds)),
+    'market.levels',
+  )
+  check(
+    [...company.tiers.flat(), ...company.premium].every(
+      (o) =>
+        positive(o.price) &&
+        o.rooms.length >= 2 &&
+        o.rooms.length <= company.rooms.length &&
+        o.rooms.every((t) => inRange(t, 0, 2)) &&
+        o.services.every((k) => !!area.services[k]) &&
+        inRange(o.lift, 0, area.lifts.length),
+    ),
+    'market.rooms',
+  )
+  const loans = company.loans
+  check(
+    loans.terms.length > 0 &&
+      loans.terms.every(positive) &&
+      positive(loans.minAmount) &&
+      loans.minAmount <= loans.maxLimit &&
+      positive(loans.incomeDays) &&
+      positive(loans.restructureDays) &&
+      nonnegative(loans.baseRateBps) &&
+      nonnegative(loans.lateRateBps),
+    'market.loans',
+  )
+}
+validateGrowth()

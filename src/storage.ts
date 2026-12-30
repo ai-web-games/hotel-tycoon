@@ -1,3 +1,4 @@
+import * as Grounds from './grounds'
 import * as C from './calendar'
 import * as B from './business'
 import { validPerson } from './identity'
@@ -6,12 +7,12 @@ import * as X from './world'
 import * as T from './team'
 import { faces, goals, rules, formatLimits } from './data'
 
-type Packet = { game: 'hotel-tycoon'; version: 1; schema?: 2 | 3; state: Game }
+type Packet = { game: 'hotel-tycoon'; version: 1; schema?: 2 | 3 | 4; state: Game }
 type Slot = { key: number; rev: number; current?: Packet; previous?: Packet; backup?: Packet }
 export const pack = (state: Game): Packet => ({
   game: 'hotel-tycoon',
   version: 1,
-  schema: state.calendar ? 3 : 2,
+  schema: state.growth ? 4 : state.calendar ? 3 : 2,
   state,
 })
 function assert(x: unknown): asserts x {
@@ -31,13 +32,43 @@ export function unpack(raw: unknown, child = false) {
   assert(p?.game === 'hotel-tycoon' && p.version === 1)
   const s = p.state
   assert(s && txt(s.uid) && txt(s.name, 32) && s.name.trim() && txt(s.note, 500))
-  assert(p.schema === undefined || p.schema === 2 || p.schema === 3)
+  assert(p.schema === undefined || p.schema === 2 || p.schema === 3 || p.schema === 4)
+  assert((p.schema === 4) === !!s.growth)
+  if (s.growth) {
+    assert(s.calendar && (child || s.company?.market))
+    assert(Grounds.valid(s))
+    for (const flag of [s.folded, s.decisionHold]) assert(flag === undefined || typeof flag === 'boolean')
+    assert(s.ownerMode === undefined || integer(s.ownerMode, 2))
+    for (const ride of [s.cabin, ...s.actors.map((a) => a.riding)])
+      if (ride) {
+        assert(num(ride.depart) && num(ride.end) && ride.end > ride.depart)
+        for (const y of [ride.from, ride.to])
+          assert(num(y, 461 - (formatLimits.floors - 1) * 128, 461) && Number.isInteger((461 - y) / 128))
+      }
+    for (const c of [s.crew, ...(s.extras ?? [])])
+      if (c) {
+        assert(c.elevator === undefined || num(c.elevator, 0, 100))
+        for (const a of [c.origin, c.target])
+          if (a)
+            assert(
+              Array.isArray(a) &&
+                num(a[0], 0, 390) &&
+                num(a[1], 461 - (formatLimits.floors - 1) * 128, 461) &&
+                Number.isInteger((461 - a[1]) / 128),
+            )
+      }
+  }
   assert(p.schema !== 3 || s.calendar)
   assert(!child || !s.company)
-  assert(Array.isArray(s.rooms) && s.rooms.length >= 3 && s.rooms.length <= (formatLimits.floors - 3) * 2 + 3)
+  assert(
+    Array.isArray(s.rooms) &&
+      (s.growth
+        ? s.rooms.length >= 1 && s.rooms.length <= (formatLimits.floors - 1) * 5
+        : s.rooms.length >= 3 && s.rooms.length <= (formatLimits.floors - 3) * 2 + 3),
+  )
   const numbers = s.rooms.map((r) => r.no)
   unique(numbers)
-  assert(original.every((no, i) => numbers[i] === no))
+  if (!s.growth) assert(original.every((no, i) => numbers[i] === no))
   assert(s.branch === undefined || (integer(s.branch) && s.branch > 0))
   assert(X.validate(s) && T.validTeam(s) && B.valid(s) && C.valid(s) && !(child && s.office))
   if (s.company) {
@@ -58,6 +89,7 @@ export function unpack(raw: unknown, child = false) {
       assert(ids.every((i) => integer(i, goals.length - 1)) && new Set(ids).size === ids.length)
     const closing = (b: Game) => !!b.report || b.issue?.type === 'wage'
     for (const b of c.others) {
+      assert(!!s.growth === !!b.growth)
       unpack(pack(b), true)
       assert(
         b.time === s.time &&
@@ -158,7 +190,7 @@ export function unpack(raw: unknown, child = false) {
         Array.isArray(pt) && num(pt[0], 0, 390) && num(pt[1], 461 - (formatLimits.floors - 1) * 128, 461),
       )
   }
-  assert(!s.autoBook || (s.computer && s.actors.some((a) => a.role === 2)))
+  assert(!s.autoBook || (s.computer && (s.growth || s.actors.some((a) => a.role === 2))))
   // JSON loses shared references. Only matching active or interrupted cleaning
   // assignments for two different workers can refer to the same room job.
   const shared = new Map<number, Game['actors'][number]['current']>()
@@ -230,6 +262,7 @@ export function unpack(raw: unknown, child = false) {
     for (const time of [v.arrivedAt, v.requestedAt, v.bookedAt])
       if (time !== undefined) assert(num(time, 0, s.time))
     if (v.checkedInAt !== undefined) assert(num(v.checkedInAt, 0, s.time))
+    if (v.elevator !== undefined) assert(num(v.elevator, 0, 100))
     if (v.entryGap !== undefined) assert(v.entryX !== undefined && num(v.entryGap, 0.01, 26))
     if (v.entryX !== undefined)
       assert(num(v.entryX, 82, 170) && v.checkedInAt !== undefined && s.rooms.some((r) => r.stay === v))
@@ -367,6 +400,30 @@ export class Vault {
     )
     this.slots = Array.from({ length: count }, (_, key) => list.find((i) => i.key === key) ?? { key, rev: 0 })
   }
+  // Erase only this game's data after an explicit local confirmation. A single
+  // revision-checked transaction also invalidates tabs open on a prior slot.
+  async resetAll() {
+    await this.chain
+    await new Promise<void>((resolve, reject) => {
+      const tx = this.db.transaction('hotels', 'readwrite')
+      const store = tx.objectStore('hotels')
+      const q = store.getAll()
+      q.onsuccess = () => {
+        const stored = q.result as Slot[]
+        if (stored.some((v) => v.rev !== this.slots[v.key]?.rev)) {
+          tx.abort()
+          return
+        }
+        for (const s of this.slots) store.put({ key: s.key, rev: s.rev + 1 })
+      }
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(new Error('ข้อมูลเปลี่ยนในอีกแท็บ โปรดเปิดเกมใหม่'))
+    })
+    try {
+      localStorage.removeItem('hotel-slot')
+    } catch {}
+    await this.refresh()
+  }
   // Tombstones keep older tabs from reviving a deleted game.
   write(key: number, state: Game | null, mode: 'save' | 'replace' | 'recover' = 'save') {
     const packet = state ? structuredClone(pack(state)) : undefined
@@ -383,7 +440,7 @@ export class Vault {
             const old: Slot = read.result ?? { key, rev: 0 }
             if (
               old.rev !== this.slots[key]?.rev ||
-              (mode === 'save' && old.current && old.current.state.uid !== state?.uid)
+              (mode === 'save' && state && old.current && old.current.state.uid !== state.uid)
             ) {
               conflict = true
               tx.abort()
