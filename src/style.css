@@ -486,14 +486,6 @@ nav .icon {
     transform: translateY(-2px);
   }
 }
-@keyframes steps {
-  from {
-    transform: rotate(-25deg);
-  }
-  to {
-    transform: rotate(25deg);
-  }
-}
 @keyframes shuffle {
   50% {
     transform: translateY(-2px);
@@ -508,15 +500,6 @@ nav .icon {
     transform: rotate(28deg);
   }
 }
-.walking .leg0,
-.walking .leg1 {
-  transform-origin: 0 -16px;
-  animation: steps 0.25s linear alternate infinite;
-}
-.walking .leg1 {
-  animation-direction: alternate-reverse;
-}
-.walking .torso,
 .clean .torso {
   animation: shuffle 0.5s ease-in-out infinite;
 }
@@ -1122,14 +1105,6 @@ nav .icon {
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .eco .walking .leg0,
-  .eco .walking.alternate .leg1 {
-    transform: rotate(-18deg);
-  }
-  .eco .walking .leg1,
-  .eco .walking.alternate .leg0 {
-    transform: rotate(18deg);
-  }
   .eco .clean.alternate .broom {
     transform: rotate(24deg);
   }

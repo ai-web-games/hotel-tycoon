@@ -1,3 +1,21 @@
+#sheet .perks {
+  background: #e8f6e9;
+  border: 1px solid #bfdcc8;
+  border-radius: 14px;
+  margin: 10px 0;
+  padding: 8px 12px;
+  color: #155754;
+  font-size: 14px;
+}
+#sheet .perks summary {
+  cursor: pointer;
+  padding: 5px 0;
+  font-weight: 800;
+}
+#sheet .perks :is(p, .stat) {
+  margin: 4px 0;
+  font-size: inherit;
+}
 #sheet .grounds-banner,
 #sheet .grounds-candidate {
   display: flex;
@@ -55,16 +73,61 @@
 #sheet .grounds-plot small {
   color: #58766b;
 }
-#sheet .grounds-choice {
-  justify-content: flex-start;
-  padding: 8px 12px;
+#sheet .menuLine.grounds-choice > svg {
+  width: clamp(56px, 18vw, 76px);
+  height: 53px;
+  padding: 3px;
+  background: #d9f1ee;
+  border-radius: 12px;
 }
-#sheet .grounds-choice svg {
-  width: clamp(66px, 23vw, 96px);
+.venueHero {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 17px;
+  background: #d7eee9;
+}
+.venueHero svg {
+  width: 32%;
   flex: none;
 }
-#sheet .grounds-choice span {
+.venueHero strong {
+  font-size: 18px;
+}
+.venueHero small {
+  display: block;
+  font-size: 13px;
+  color: #416760;
+}
+.venueMetrics {
+  display: flex;
+  justify-content: space-around;
+  margin: 14px 0;
+  text-align: center;
+  font-size: 13px;
+  color: #486461;
+}
+.venueMetrics span {
   flex: 1;
+}
+.venueMetrics span + span {
+  border-left: 1px solid #e3d8b9;
+}
+.venueMetrics b {
+  display: block;
+  font-size: 17px;
+  color: #075353;
+}
+#sheet .grounds-actions .primary {
+  width: auto;
+  margin: 0;
+}
+#sheet .grounds-actions small {
+  display: block;
+}
+#sheet .grounds-actions > span {
+  align-self: center;
 }
 #sheet .grounds-preview {
   background: linear-gradient(#b8e7ed 50%, #d0e8ac 50%);
@@ -117,8 +180,5 @@
 }
 .grounds-yard text {
   user-select: none;
-  pointer-events: none;
-}
-.grounds-people {
   pointer-events: none;
 }

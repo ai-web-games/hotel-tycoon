@@ -99,7 +99,7 @@ export function reuse(g: Game, no: number, room: boolean) {
   if (room) {
     r.layout = X.preset(0, r.layout.wide)
     r.dirt.fill(0)
-    r.rate = X.clampRate(X.estimate(r))
+    r.rate = X.clampRate(X.estimate(r, g))
   }
   return ''
 }
@@ -184,7 +184,7 @@ export function cancel(g: Game, v: Guest) {
   g.reservations = g.reservations.filter((o) => o !== v)
   M.money(g, 'ชดเชยการยกเลิกจอง ' + v.room, -compensation(v))
   const s = X.state(g)
-  s.stars = Math.max(0, s.stars - config.reputationLoss)
+  s.stars = Math.max(0, Math.round((s.stars - config.reputationLoss) * 100) / 100)
   return ''
 }
 export function moveBooking(g: Game, v: Guest, to: Game) {

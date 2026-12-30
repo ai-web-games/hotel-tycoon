@@ -1,0 +1,21 @@
+{
+  "caps": { "review": 100, "price": 35, "walkIn": 35, "online": 45, "weight": 150 },
+  "premiumBudget": 1250,
+  "longStayNights": 2,
+  "outsiderEvery": 3,
+  "perUpgrade": {"review": 3, "price": 1, "walkIn": 1, "online": 1},
+  "services": [
+    { "kind": 0, "review": 14, "price": 5, "walkIn": 3, "online": 5, "mix": { "family": 70, "couple": 50 } },
+    { "kind": 1, "review": 16, "price": 6, "walkIn": 2, "online": 4, "mix": { "family": 30, "comfort": 40 } },
+    { "kind": 2, "review": 8, "price": 3, "walkIn": 6, "online": 2, "mix": { "solo": 45, "couple": 30 }, "outsiderEvery": 2 },
+    { "kind": 3, "review": 9, "price": 3, "walkIn": 2, "online": 4, "mix": { "longStay": 75, "solo": 25 } },
+    { "kind": 4, "review": 15, "price": 5, "walkIn": 1, "online": 6, "mix": { "premium": 85, "couple": 25 } },
+    { "kind": 5, "review": 7, "price": 2, "walkIn": 4, "online": 2, "mix": { "value": 60, "longStay": 20 } },
+    { "kind": 6, "review": 10, "price": 4, "walkIn": 1, "online": 18, "mix": { "rush": 65, "family": 20 } }
+  ],
+  "lifts": [
+    { "level": 1, "review": 6, "perFloor": 1, "price": 4, "walkIn": 1, "online": 2, "mix": { "comfort": 25, "family": 10 } },
+    { "level": 2, "review": 10, "perFloor": 2, "price": 6, "walkIn": 2, "online": 4, "mix": { "comfort": 45, "family": 20 } },
+    { "level": 3, "review": 15, "perFloor": 3, "price": 9, "walkIn": 3, "online": 6, "mix": { "comfort": 65, "family": 30 } }
+  ]
+}

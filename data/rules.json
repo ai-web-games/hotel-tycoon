@@ -17,6 +17,8 @@
     "poseIntervalMs": 250
   },
   "clock": {
+    "contractorStart": 7,
+    "contractorEnd": 20,
     "dayStartHour": 6,
     "minutesPerSecond": 8,
     "speeds": [1, 2, 4, 8],

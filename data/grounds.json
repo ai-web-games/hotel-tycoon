@@ -2,7 +2,13 @@
   "plotsPerSide": 4, "plotWidth": 168, "plotHeight": 125,
   "demandInterval": 15, "temporaryHours": 9, "temporaryPay": 360,
   "pack": 8, "maxPrice": 1000, "step": 10, "walkSpeed": 20,
-  "shifts": [5, 13, 21], "shiftHours": 9, "resale": 0.6,
+  "shifts": [6, 18], "shiftHours": 13, "resale": 0.6,
+  "legacyShifts": [5, 13, 21], "legacyShiftHours": 9,
+  "upgrades": [
+    {"costPercent": 50, "minutes": 90, "addedCapacity": 1, "speedPercent": 115},
+    {"costPercent": 80, "minutes": 150, "addedCapacity": 2, "speedPercent": 130}
+  ],
+  "demolition": {"minutes": 60, "costPercent": 10},
   "lifts": [
     {"capacity": 2, "speed": 1, "price": 1800, "minutes": 150, "upkeep": 35},
     {"capacity": 4, "speed": 1.5, "price": 2300, "minutes": 180, "upkeep": 50},

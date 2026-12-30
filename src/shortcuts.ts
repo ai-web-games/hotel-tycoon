@@ -1,5 +1,11 @@
 // Original, inline illustrations. No image downloads or animation loop.
 const sketches = {
+  lift: `
+    <rect x="6" y="4" width="40" height="44" rx="5" fill="#e0a458"/>
+    <path d="M11 45V17h30v28" fill="#9bdad9"/>
+    <path d="M26 17v28M4 47h44"/>
+    <path d="m16 12 4-5 4 5m4-5 4 5 4-5" stroke="#fff9df"/>
+    <path d="m14 32 5-6 5 6m4-2 5 6 5-6" stroke="#08635a"/>`,
   build: `
    <g transform="rotate(-16 26 25)">
     <rect x="7" y="11" width="29" height="33" rx="3" fill="#4ca5dc"/>
@@ -49,74 +55,10 @@ const sketches = {
    <path d="M33 28q9 1 10 11m-9 0q3-8 12-7" fill="none" stroke="#ff6251" stroke-width="3"/>`,
 }
 
-const actions = [
-  ['build', 'สร้าง', 'x:plan', 'ผังและก่อสร้าง'],
-  ['stock', 'คลัง', 'stock', 'คลังและซักรีด'],
-  ['jobs', 'งาน', 'jobs', 'งานทุกสาขา'],
-  ['services', 'พื้นที่', 'grounds:home', 'พื้นที่บริการและลิฟต์'],
-] as const
-
-const preference = 'hotel-fold-shortcuts'
-export function mount(root: HTMLElement) {
-  const markup = actions.map(
-    ([id, label, action, description]) =>
-      '<button type="button" class="floating ' +
-      id +
-      '" data-act="' +
-      action +
-      '" aria-label="' +
-      description +
-      '">' +
-      '<span class="disc"><svg viewBox="0 0 52 52" fill="none" stroke="#533424" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      sketches[id] +
-      '</svg></span>' +
-      '<span class="caption">' +
-      label +
-      '</span><b id="badge-' +
-      id +
-      '"></b></button>',
+export function illustration(key: keyof typeof sketches) {
+  return (
+    '<svg viewBox="0 0 52 52" fill="none" stroke="#533424" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    sketches[key] +
+    '</svg>'
   )
-  root.insertAdjacentHTML(
-    'beforeend',
-    '<div id="shortcuts" role="group" aria-label="ทางลัดโรงแรม"><div>' +
-      markup.slice(0, 2).join('') +
-      '</div><div>' +
-      markup.slice(2).join('') +
-      '</div></div>',
-  )
-  const controls = root.querySelector('.mapTools')!
-  controls.insertAdjacentHTML(
-    'beforeend',
-    '<button id="foldShortcuts" aria-controls="shortcuts"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 6 6-6 6M20 6l-6 6 6 6"/></svg></button>',
-  )
-  const group = document.getElementById('shortcuts')!
-  const toggle = document.getElementById('foldShortcuts')!
-  const apply = (folded: boolean) => {
-    group.hidden = folded
-    toggle.setAttribute('aria-expanded', String(!folded))
-    toggle.setAttribute('aria-label', folded ? 'แสดงปุ่มลัด' : 'พับปุ่มลัด')
-    toggle.title = toggle.getAttribute('aria-label')!
-  }
-  let hidden = false
-  try {
-    hidden = localStorage.getItem(preference) === '1'
-  } catch {}
-  apply(hidden)
-  toggle.addEventListener('click', () => {
-    apply(!group.hidden)
-    try {
-      localStorage.setItem(preference, group.hidden ? '1' : '0')
-    } catch {}
-  })
-}
-export function badges(build: number, stock: number, jobs: number, services: number) {
-  const counts = { build, stock, jobs, services }
-  for (const [id, , , label] of actions) {
-    const el = document.getElementById('badge-' + id)!
-    const value = counts[id]
-    const display = value > 99 ? '99+' : value ? String(value) : ''
-    if (el.textContent === display) continue
-    el.textContent = display
-    el.parentElement!.setAttribute('aria-label', label + (value ? ' · ' + value + ' รายการ' : ''))
-  }
 }

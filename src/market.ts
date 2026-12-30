@@ -133,6 +133,7 @@ function hotel(o: Listing, root?: Game): Game {
   b.autoDesk = o.staff.includes(2)
   b.autoBook = b.computer && b.autoDesk
   b.nextNet = b.time + rules.showcase.nextBooking
+  install(b, o.services, o.lift)
   b.rooms = structuredClone(o.rooms).map((r) => {
     const room: M.Room = {
       ...r,
@@ -142,12 +143,11 @@ function hotel(o: Listing, root?: Game): Game {
       stay: null,
       rate: 1,
     }
-    room.rate = X.clampRate(X.estimate(room))
+    room.rate = X.clampRate(X.estimate(room, b))
     return room
   })
   X.state(b).floor = Math.max(...b.rooms.map((r) => X.floorNo(r.no)))
   T.teamAction(b, 'team:activate')
-  install(b, o.services, o.lift)
   return b
 }
 

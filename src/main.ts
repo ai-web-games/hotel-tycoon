@@ -1,8 +1,9 @@
 import * as Market from './market'
+import * as Terrace from './terrace'
 import * as Grounds from './grounds'
 import * as Rooms from './rooms'
 import { version } from '../package.json'
-import * as Shortcuts from './shortcuts'
+import { illustration } from './shortcuts'
 import * as Campus from './campus'
 import * as C from './calendar'
 import * as B from './business'
@@ -107,7 +108,6 @@ $('app').innerHTML =
  <input type="file" id="file" hidden accept="application/json,.json">`
 Grounds.setPerson(person)
 Campus.mount($('scene'), () => g)
-Shortcuts.mount($('scene'))
 function outstanding() {
   return X.branches(g).reduce((n, b) => n + (b.pending?.length ?? 0) + (b.issue ? 1 : 0), 0)
 }
@@ -185,6 +185,101 @@ function roomList() {
       .join('') +
     '</div>'
   )
+}
+// Main navigation stays separate from the direct actions on the building.
+function menuLine(art: string, name: string, detail: string, action: string, value = '') {
+  return btn(
+    art + '<span>' + name + '<small>' + detail + '</small></span><strong>' + value + '</strong><i>›</i>',
+    action,
+    'menuLine',
+  )
+}
+function dashboard(page: string): [string, string] {
+  const title = (label: string, detail = esc(g.name)) => label + '<small>' + detail + '</small>'
+  switch (page) {
+    case 'hotel':
+      return [
+        title('โรงแรม'),
+        (B.closed(g) ? menuLine(icon('book'), P.status(g), 'จัดการยอดจองและการเปิดสาขา', 'biz:close') : '') +
+          menuLine(icon('hotel'), 'ห้องพัก', 'ราคาและสถานะห้อง', 'rooms') +
+          menuLine(illustration('build'), 'สร้างและขยาย', 'เพิ่มห้อง ชั้น และจัดการเฟอร์นิเจอร์', 'x:plan') +
+          menuLine(illustration('services'), 'พื้นที่บริการ', 'เลือกแปลงฝั่งซ้ายหรือฝั่งขวา', 'zones') +
+          menuLine(illustration('lift'), 'ลิฟต์', 'ติดตั้งและอัปเกรด', 'grounds:lift'),
+      ]
+    case 'service': {
+      const requests = M.bookingRequests(g).length
+      const waiting = g.guests.filter((v) => (!v.online || v.booked) && !M.guestJob(g, v)).length
+      return [
+        title('บริการ'),
+        menuLine(illustration('jobs'), 'งานและคิว', 'งานที่กำลังทำและงานค้างทุกสาขา', 'jobs') +
+          menuLine(
+            icon('bell'),
+            'รับแขก',
+            'เคาน์เตอร์และห้องรับรอง',
+            'service',
+            waiting ? 'รอ ' + waiting : '',
+          ) +
+          (g.computer
+            ? menuLine(
+                icon('book'),
+                'การจอง',
+                'ปฏิทินและคำขอออนไลน์',
+                'booking',
+                requests ? requests + ' คำขอ' : '',
+              )
+            : '') +
+          menuLine(
+            illustration('stock'),
+            'คลังของใช้',
+            'ผ้า ' + g.linen + ' ชุด · ของใช้ ' + g.kits + ' ชุด',
+            'stock',
+          ) +
+          menuLine(illustration('services'), 'สิ่งอำนวยความสะดวก', 'สร้างและจัดการบริการ', 'grounds:home'),
+      ]
+    }
+    case 'team':
+      return [
+        title('ทีมงาน'),
+        menuLine(illustration('jobs'), 'เจ้าของ', 'โหมด' + modes[M.ownerMode(M.ownerSite(g))], 'staff') +
+          menuLine(icon('team'), 'พนักงาน', 'จัดกะและรับสมัคร', 'team') +
+          menuLine(illustration('services'), 'ทีมบริการ', 'จัดคนประจำสิ่งอำนวยความสะดวก', 'grounds:home') +
+          menuLine(icon('bell'), 'คิวงานและการพักผ่อน', 'จัดคิวและดูพลังงาน', 'queue'),
+      ]
+    case 'manage':
+      return [
+        title('บริหาร', esc(g.company?.companyName ?? g.name)),
+        menuLine(icon('coin'), 'การเงิน', 'รายรับ รายจ่าย และสินเชื่อ', 'ledger', baht(g.money)) +
+          menuLine(icon('hotel'), 'สาขาและการลงทุน', 'จัดการสาขาและการเดินทาง', 'x:network') +
+          menuLine(illustration('build'), 'ตลาดโรงแรม', 'เลือกซื้อโรงแรมเพิ่ม', 'market:buy') +
+          menuLine(
+            illustration('stock'),
+            'จัดการสาขา',
+            'คลัง ระบบหลังบ้าน ราคา และนโยบาย',
+            'manage',
+            M.stock(g).alerts.length ? 'ของใกล้หมด' : '',
+          ) +
+          menuLine(icon('book'), 'ตั้งค่า', 'การแสดงผลและเซฟ', 'pause'),
+      ]
+    default:
+      return [
+        title('เลือกพื้นที่', 'ปัดซ้ายขวาเพื่อเปลี่ยนพื้นที่ · ใช้สองนิ้วซูม'),
+        Campus.zoneNames
+          .map((name, n) =>
+            menuLine(
+              n === 1 ? icon('hotel') : illustration('services'),
+              name,
+              n === 1 ? 'ห้องพักและเคาน์เตอร์' : 'พื้นที่สร้างบริการ',
+              'goZone:' + (n - 1),
+            ),
+          )
+          .join('') +
+          '<div class="zoomControls">' +
+          btn('−', 'camera:-1', '', Campus.zoomPercent() === 100) +
+          btn('ซูม <span id="zoomValue">' + Campus.zoomPercent() + '%</span> · คืนค่า', 'camera:0') +
+          btn('+', 'camera:1', '', Campus.zoomPercent() === 260) +
+          '</div>',
+      ]
+  }
 }
 function management() {
   const build =
@@ -376,15 +471,6 @@ function render() {
   set('bookRequests', requests ? String(requests) : '')
   const low = M.stock(g).alerts.length
   hide($('legacySwitch'), !loaded || !!g.growth || temporary || !!g.office)
-  if (g.growth && !g.office) {
-    const count = g.actors.reduce((n, a) => n + (a.current ? 1 : 0) + a.held.length + a.queue.length, 0)
-    Shortcuts.badges(
-      g.renovations.length,
-      low,
-      decisions || need.length || count,
-      g.grounds?.orders.length ?? 0,
-    )
-  }
   set('supplyDot', low ? String(low) : '')
   const hint = !(waiting && !dialog && g.time === 0 && g.guests.length > 0)
   if ($('hint').hidden !== hint) $('hint').hidden = hint
@@ -394,7 +480,7 @@ function render() {
   const site = g.crew?.to || g.renovations[0]
   const crewJob = !j && site ? M.renovation(g, site) : null
   const idle = !crewJob && !j && !a.held.length && !a.queue.length
-  if ($('task').hidden !== idle) $('task').hidden = idle
+  hide($('task'), idle || (!!g.growth && (held || need.length > 0)))
   const portraitNode = $('task').querySelector<HTMLElement>('.portrait')!
   const role = crewJob ? 3 : a.role
   if (portraitNode.dataset.role !== String(role)) {
@@ -429,13 +515,21 @@ function render() {
   set(
     'job',
     crewJob
-      ? (crewJob.working ? 'ปรับปรุงห้อง ' : crewJob.active ? 'ช่างไปห้อง ' : 'คิวช่างห้อง ') + site
+      ? (crewJob.offDuty
+          ? 'ช่างพัก · ' + M.contractorStart + ' ห้อง '
+          : crewJob.working
+            ? 'ปรับปรุงห้อง '
+            : crewJob.active
+              ? 'ช่างไปห้อง '
+              : 'คิวช่างห้อง ') + site
       : j
         ? M.isWalking(a)
           ? 'ไป' + (j.kind === 'serve' ? 'เคาน์เตอร์' : j.room ? 'ห้อง ' + j.room : 'พักผ่อน')
           : M.cleaners(g, j).length > 1
             ? 'ช่วยกันเก็บห้อง ' + j.room
-            : M.label(j)
+            : g.growth && j.kind === 'serve'
+              ? 'กำลังรับแขก'
+              : M.label(j)
         : M.isWalking(a)
           ? 'กลับล็อบบี้'
           : 'พร้อมทำงาน',
@@ -444,7 +538,7 @@ function render() {
   set('pct', crewJob && !crewJob.active ? 'รอคิว' : j || crewJob ? fraction : 'พลัง ' + fraction)
   if ($('fill').style.width !== fraction) $('fill').style.width = fraction
   const count = M.allJobs(g).length + g.renovations.length - (j || crewJob?.active ? 1 : 0)
-  set('count', 'คิว ' + Math.max(0, count))
+  set('count', g.growth ? 'ดูคิว' + (count > 0 ? ' ' + count : '') + ' ›' : 'คิว ' + Math.max(0, count))
   if (g.noteId !== lastNote) {
     lastNote = g.noteId
     if (g.note && !dialog) toast(g.note)
@@ -480,6 +574,7 @@ async function save(force = false) {
 function open(name: string, remember = false) {
   if (remember && dialog) stack.push(dialog)
   else if (!remember) stack = []
+  if (g.growth && name === 'hotel') name = 'dashboard:hotel'
   if (g.growth && name === 'x:plan') name = 'space:plan'
   if (g.growth && name === 'x:new') name = 'market:buy'
   if (g.growth && (name === 'issue' || name === 'urgent')) trackDecision()
@@ -498,21 +593,27 @@ function show() {
   const [page, x, y] = dialog.split(':')
   const n = +x,
     m = +y
+  $('sheet').classList.toggle(
+    'simpleSheet',
+    page === 'dashboard' || page === 'zones' || dialog.startsWith('grounds:plot:'),
+  )
   $('sheet').classList.toggle('fullDesigner', dialog.startsWith('x:editor'))
   const [title, body] =
-    page === 'market'
-      ? Market.panel(g, dialog)
-      : page === 'space'
-        ? Rooms.panel(g, dialog)
-        : page === 'grounds'
-          ? Grounds.panel(g, dialog)
-          : page === 'biz'
-            ? P.panel(g, dialog)
-            : page === 'x'
-              ? D.panel(g, dialog)
-              : page === 'team'
-                ? T.teamScreen(g, dialog)
-                : menu(page, n, m)
+    page === 'dashboard' || page === 'zones'
+      ? dashboard(x)
+      : page === 'market'
+        ? Market.panel(g, dialog)
+        : page === 'space'
+          ? Rooms.panel(g, dialog)
+          : page === 'grounds'
+            ? Grounds.panel(g, dialog)
+            : page === 'biz'
+              ? P.panel(g, dialog)
+              : page === 'x'
+                ? D.panel(g, dialog)
+                : page === 'team'
+                  ? T.teamScreen(g, dialog)
+                  : menu(page, n, m)
   const lock =
     dialog === 'biz:migration' ||
     ['report', 'urgent', 'issue', 'error'].includes(page) ||
@@ -525,7 +626,7 @@ function show() {
       ? '<span class="release">v' + version + '</span>'
       : '') +
     (g.growth && (page === 'urgent' || page === 'issue')
-      ? btn('พับไว้', 'fold', 'foldBtn')
+      ? '<button class="foldBtn" data-act="fold" aria-label="พับไว้" title="พับไว้"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-linecap="round" stroke-width="3"/></svg></button>'
       : !lock
         ? btn('×', 'close', 'round')
         : '')
@@ -582,7 +683,7 @@ function changed(message = '', where = '') {
   else close()
 }
 function lightControls(r: Room) {
-  const { lit } = M.roomScene(g, r)
+  const { lit, pose } = M.roomScene(g, r)
   const names = ['อัตโนมัติ', 'เปิดไฟ', 'ปิดไฟ']
   const choices = M.roomLights
     .map(
@@ -593,6 +694,7 @@ function lightControls(r: Room) {
   return `<div class="lights" role="group" aria-label="ไฟห้อง ${r.no}">
     <div class="light-title"><span>ไฟห้องพัก</span><span aria-live="polite" class="lamp ${lit ? 'lit' : ''}">${lit ? 'เปิดอยู่' : 'ปิดอยู่'}</span></div>
     ${inline(choices)}
+    ${pose === 'sleep' ? '<small>ปิดไฟขณะหลับ · ใช้ค่าที่เลือกเมื่อตื่น</small>' : ''}
     </div>`
 }
 function roomMenu(r: Room) {
@@ -605,6 +707,8 @@ function roomMenu(r: Room) {
   const n = r.no,
     job = M.roomTask(g, n)
   const { pose, resting, routines } = M.roomScene(g, r)
+  const estimated = M.estimate(r, g)
+  const premium = estimated - M.estimate(r)
   const journey = M.trip(g, r)
   const waitingGuest = M.waitingForRoom(g, n)
   const activity =
@@ -623,7 +727,8 @@ function roomMenu(r: Room) {
     stat('สถานะ', activity) +
     lightControls(r) +
     stat('รองรับผู้เข้าพัก', X.capacity(r) + ' คน') +
-    stat('ราคาประเมิน', baht(M.estimate(r)) + ' / คืน')
+    stat('ราคาประเมิน', baht(estimated) + ' / คืน') +
+    (premium > 0 ? stat('รวมโบนัสสิ่งอำนวยความสะดวก', '+' + baht(premium)) : '')
   if (g.site?.repair?.room === n)
     text += stat('กำลังซ่อม', Math.floor((g.site.repair.done * 100) / serviceRules.repairMinutes) + '%')
   if (r.stay)
@@ -720,7 +825,11 @@ function renovationRow(n: number) {
     (M.getRoom(g, n).build ? 'ก่อสร้าง ' : 'ปรับปรุงห้อง ') + n,
     (M.getRoom(g, n).build ? 'room:' : 'upgrade:') + n,
     task.label,
-    task.working ? task.percent + '%' : task.active ? 'กำลังเดินทาง' : 'คิว ' + (task.index + 1),
+    task.working || (task.active && task.offDuty)
+      ? task.percent + '%'
+      : task.active
+        ? 'กำลังเดินทาง'
+        : 'คิว ' + (task.index + 1),
   )
 }
 function queueMenu() {
@@ -906,6 +1015,20 @@ function service() {
     row('สมุดแขก', 'history', 'ดูประวัติการเข้าพัก')
   )
 }
+function roomOffer(r: Room, v: Guest, online: boolean) {
+  const q = C.offer(g, r, v)
+  const extra = v.booked ? 0 : q.rate - v.budget
+  return row(
+    (extra > 0 ? 'เสนอห้อง ' : 'ห้อง ') + r.no,
+    (online ? 'book:' : 'offer:') + v.id + ':' + r.no,
+    (q.nightly ?? [v.rate]).map(baht).join(' + ') +
+      ' · รวม ' +
+      v.nights +
+      ' คืน' +
+      (extra > 0 ? ' · เกินงบเฉลี่ย ' + baht(extra) + '/คืน' : ''),
+    baht(q.total),
+  )
+}
 function guestMenu(v: Guest) {
   const rooms = M.allowed(g, v)
   const online = v.online && !v.booked
@@ -924,18 +1047,12 @@ function guestMenu(v: Guest) {
             ' น.',
         )
       : '') +
-    section(online ? 'ยืนยันการจองห้อง' : 'เลือกห้องที่จะเสนอ') +
-    (rooms
-      .map((r) =>
-        row(
-          'ห้อง ' + r.no,
-          (online ? 'book:' : 'offer:') + v.id + ':' + r.no,
-          (C.offer(g, r, v).nightly ?? [v.rate]).map(baht).join(' + ') + ' · รวม ' + v.nights + ' คืน',
-          baht(C.offer(g, r, v).total),
-          online && C.offer(g, r, v).rate > v.budget,
-        ),
-      )
-      .join('') || empty(v.booked ? 'รอห้อง ' + v.room + ' พร้อมเข้าพัก' : 'ไม่มีห้องว่างตรงตามวันที่ขอ')) +
+    section(online ? 'เสนอห้องเพื่อยืนยันการจอง' : 'เลือกห้องที่จะเสนอ') +
+    (!v.booked && rooms.some((r) => C.offer(g, r, v).rate > v.budget)
+      ? info('เสนอเกินงบได้ ถ้าแขกยอมเพิ่มงบจะตกลงตามราคาที่เสนอ หากขอลดราคาคุณเลือกได้อีกครั้ง')
+      : '') +
+    (rooms.map((r) => roomOffer(r, v, online)).join('') ||
+      empty(v.booked ? 'รอห้อง ' + v.room + ' พร้อมเข้าพัก' : 'ไม่มีห้องว่างตรงตามวันที่ขอ')) +
     (alternate ? ok('แขกสะดวกเลื่อนไปวันที่ ' + C.date(g, alternate), 'reschedule:' + v.id) : '') +
     (!v.booked ? btn('ปฏิเสธอย่างสุภาพ', 'decline:' + v.id, 'plain') : '')
   )
@@ -1031,6 +1148,34 @@ function slotDetail(n: number) {
   )
 }
 
+function dealPanel(
+  no: number,
+  rate: number,
+  amount: number,
+  nights: number,
+  yes: string,
+  noAction: string,
+  online = false,
+) {
+  return (
+    '<div class="dealPrices"><b>ห้อง ' +
+    no +
+    '</b><div>' +
+    (online ? 'ราคาที่เสนอ' : 'ราคาวันนี้') +
+    '<strong>' +
+    baht(rate) +
+    '</strong></div><div>ขอลดเป็น<strong>' +
+    baht(amount) +
+    '</strong></div></div>' +
+    '<div class="dealTotal">ราคาต่อคืน' +
+    (nights > 1 ? ' · รวม ' + nights + ' คืน ' + baht(amount * nights) : '') +
+    '</div>' +
+    '<div class="decisionActions">' +
+    ok('ตกลง', yes) +
+    btn('ปฏิเสธ', noAction) +
+    '</div>'
+  )
+}
 function menu(page: string, n: number, m: number): [string, string] {
   const v = g.guests.find((v) => v.id === n)!
   const r = M.getRoom(g, n)
@@ -1047,6 +1192,25 @@ function menu(page: string, n: number, m: number): [string, string] {
       const b = X.blocker(g)!,
         p = b.pending![0]
       const count = X.branches(g).reduce((sum, b) => sum + (b.pending?.length ?? 0) + (b.issue ? 1 : 0), 0)
+      if (p.key.startsWith('discount:')) {
+        const visitor = b.guests.find((v) => p.key === 'discount:' + v.id)
+        const room = visitor && X.discountRoom(b, visitor)
+        if (visitor && room)
+          return [
+            esc(p.title),
+            stat(esc(b.name), 'รอ ' + count + ' เรื่อง') +
+              dealPanel(
+                room.no,
+                C.offer(b, room, visitor).rate,
+                visitor.budget,
+                visitor.nights,
+                'remote:1',
+                'remote:0',
+                true,
+              ) +
+              (b !== g ? btn('ไปดูสาขานี้', 'inspect:' + X.branchId(b), 'plain') : ''),
+          ]
+      }
       return [
         esc(p.title),
         stat(esc(b.name), 'รอ ' + count + ' เรื่อง') +
@@ -1083,16 +1247,13 @@ function menu(page: string, n: number, m: number): [string, string] {
           btn('ยืนยันล้างทั้งหมดและเริ่มใหม่', 'wipe', 'danger full') +
           btn('กลับ', 'back', 'full'),
       ]
+    case 'rooms':
+      return ['ห้องพัก', roomList()]
     case 'hotel':
       return [
         'โรงแรม',
         info(esc(g.name) + ' · ' + badge('ช่อง ' + (key + 1))) +
           (B.closed(g) ? row(P.status(g), 'biz:close', 'จัดการยอดจอง พนักงาน หรือเปิดใหม่') : '') +
-          (g.growth
-            ? row('งานทุกสาขา', 'jobs', 'ดูงานค้างและแก้ปัญหา') +
-              row('เจ้าของ · ' + modes[M.ownerMode(M.ownerSite(g))], 'staff', 'เปลี่ยนโหมดทำงาน') +
-              row('อัปเกรดลิฟต์', 'grounds:lift')
-            : '') +
           row('ผังและการก่อสร้าง', 'x:plan', 'เพิ่มชั้น · สร้างห้อง · คลังเฟอร์นิเจอร์') +
           roomList() +
           loungeRow() +
@@ -1123,18 +1284,52 @@ function menu(page: string, n: number, m: number): [string, string] {
             .join('') +
           info('พัก ' + M.durationText(rules.owner.restMinutes) + 'และกันห้องไว้ตลอดเวลาพัก'),
       ]
+    case 'terrace': {
+      const deck = g.deck,
+        visit = deck?.visit
+      const names = Terrace.options()
+      const current = deck?.mode ?? 0
+      return [
+        'ดาดฟ้า',
+        stat('เหนือชั้น ' + (Terrace.floor(g) - 1), Terrace.opening) +
+          (visit
+            ? stat('ห้อง ' + visit.room + ' · ' + visit.people + ' คน', Terrace.status(visit))
+            : info('แขกที่ว่างจะขึ้นมาเองเมื่อมีเวลาพอก่อนออกเที่ยวหรือเช็กเอาต์')) +
+          (!visit && current < names.length - 1 ? ok('ชวนแขกขึ้นดาดฟ้า', 'roofInvite') : '') +
+          section('กิจกรรมรอบถัดไป') +
+          '<div class="roofOptions">' +
+          names
+            .map((name, i) =>
+              btn((i === current ? '✓ ' : '') + name, 'roofMode:' + i, i === current ? 'selected' : ''),
+            )
+            .join('') +
+          '</div>',
+      ]
+    }
     case 'lounge':
       return ['ห้องรับรอง', lounge()]
     case 'booking':
       return g.computer ? ['Booking · ปฏิทินจอง', calendar(n)] : ['บริการ', service()]
     case 'service':
-      return [
-        'บริการ',
-        (g.growth ? row('สิ่งอำนวยความสะดวก', 'grounds:home', 'จัดการพื้นที่ · จ้างทีมบริการ') : '') +
-          service(),
-      ]
+      return [g.growth ? 'รับแขก' : 'บริการ', service()]
     case 'guest':
       return [guestName(v), guestMenu(v)]
+    case 'counter': {
+      const room = M.getRoom(g, m),
+        price = M.counterRate(g, room, v)
+      return [
+        guestName(v) + ' ขอต่อราคา',
+        dealPanel(
+          m,
+          C.offer(g, room, v).rate,
+          price,
+          v.nights,
+          'agree:' + n + ':' + m,
+          'decline:' + n,
+          true,
+        ) + btn('กลับไปเลือกห้อง', 'back', 'plain'),
+      ]
+    }
     case 'offer':
       return [
         'ต้อนรับ' + guestName(v) + ' · ' + M.partyLabel(v),
@@ -1226,13 +1421,16 @@ function menu(page: string, n: number, m: number): [string, string] {
       if (r.upgraded) return ['ห้อง ' + n, info('ปรับปรุงแล้ว · ' + item)]
       const summary =
         info('ติดตั้ง' + item + ' โดยทีมช่างภายนอก') +
-        stat('ราคาประเมินต่อคืน', baht(M.estimate(r)) + ' → ' + baht(M.estimate(r) + E.renovationIncrease))
+        stat(
+          'ราคาประเมินต่อคืน',
+          baht(M.estimate(r, g)) + ' → ' + baht(M.estimate({ ...r, upgraded: true }, g)),
+        )
       if (task)
         return [
           'คิวปรับปรุงห้อง ' + n,
           summary +
             stat('สถานะ', task.label) +
-            (task.working
+            (task.working || (task.active && task.offDuty)
               ? stat('ความคืบหน้า', task.percent + '%')
               : !task.active
                 ? stat('ลำดับที่จอง', String(task.index + 1))
@@ -1251,6 +1449,7 @@ function menu(page: string, n: number, m: number): [string, string] {
         summary +
           stat('ค่าจ้างรวมอุปกรณ์', baht(cost)) +
           stat('เวลาทำงาน', M.renovationMinutes / 60 + ' ชั่วโมงในเกม') +
+          stat('เวลาช่าง', M.contractorHours) +
           stat('เงินหลังจอง', baht(g.money - cost)) +
           info(
             (wait ? wait + 'ก่อนเริ่มงาน · ' : '') +
@@ -1387,12 +1586,10 @@ function menu(page: string, n: number, m: number): [string, string] {
         return [
           'วิธีเล่น',
           section('1 · ให้ทีมรับงาน') +
-            info(
-              'แตะเจ้าของเพื่อเลือกโหมดทำงาน ทีมงานรับงานหลักเองตามกะ แตะแถบแจ้งเตือนเพื่อดูงานที่ติดขัด',
-            ) +
+            info('เลือกโหมดที่ ทีมงาน → เจ้าของ พนักงานรับงานหลักเองตามกะ ดูงานค้างที่ บริการ → งานและคิว') +
             section('2 · ขยายโรงแรม') +
             info(
-              'ปัดหรือลากที่ตึก ใช้สองนิ้วซูม แตะช่อง + เพื่อสร้างห้อง แตะห้องแล้วเลือกรูปของตกแต่ง ปัดซ้ายขวาเพื่อสร้างบริการ',
+              'แตะช่อง + เพื่อสร้างห้อง แตะห้องเพื่อตกแต่ง ติดตั้งลิฟต์จากเมนูโรงแรม ปัดซ้ายขวาเพื่อสร้างบริการ หรือแตะชื่อพื้นที่ด้านบนเพื่อเลือกโซนและปรับซูม',
             ) +
             section('3 · วางแผนลงทุน') +
             info('เข้าเมนูบริหารเพื่อดูสินเชื่อและซื้อสาขาจากตลาด ทุกสาขาใช้เงินกองกลางเดียวกัน') +
@@ -1475,14 +1672,28 @@ function menu(page: string, n: number, m: number): [string, string] {
             ok('จ่ายและจ้างต่อ', 'answer:1') +
             btn('จ่ายแล้วเลิกจ้างทั้งทีม', 'answer:0', 'full'),
         ]
+      if (e.type === 'offer' && visitor)
+        return [
+          guestName(visitor) + ' ขอต่อราคา',
+          prefix +
+            dealPanel(
+              visitor.room,
+              visitor.nightly?.[0] ?? visitor.rate,
+              e.amount,
+              visitor.nights,
+              'answer:1',
+              'answer:0',
+            ) +
+            (M.canReoffer(b, visitor) ? btn('เสนอห้องอื่น', 'answer:2', 'plain') : ''),
+        ]
       return [
         guestName(visitor!) + ' รอคำตอบ',
         prefix +
-          info(
-            e.type === 'offer' ? `“ลดให้เหลือ ${costInfo(e.amount)} ต่อคืนได้ไหม”` : '“ขอดูห้องอื่นได้ไหม”',
-          ) +
-          ok(e.type === 'offer' ? 'ตกลงราคานี้' : 'เสนอห้องอื่น', 'answer:1') +
-          btn('ปฏิเสธ', 'answer:0', 'full'),
+          info('“ขอดูห้องอื่นได้ไหม”') +
+          '<div class="decisionActions">' +
+          ok('เสนอห้องอื่น', 'answer:1') +
+          btn('ปฏิเสธ', 'answer:0') +
+          '</div>',
       ]
     }
     case 'week': {
@@ -1543,7 +1754,7 @@ async function action(command: string) {
     waiting = false
     void save()
   }
-  if (g.growth && ['serve', 'decline', 'reschedule', 'book', 'guest', 'offer'].includes(a)) {
+  if (g.growth && ['serve', 'decline', 'reschedule', 'book', 'agree', 'guest', 'offer'].includes(a)) {
     if (!v) return close()
     if (M.waitingDecision(g, v)) {
       g.folded = false
@@ -1554,6 +1765,22 @@ async function action(command: string) {
   if (g.business?.mode === 'paused' && ['service', 'queue', 'clean', 'rest', 'doClean', 'serve'].includes(a))
     return open('biz:close', true)
   switch (a) {
+    case 'roofInvite':
+      return changed(Terrace.invite(g))
+    case 'roofMode': {
+      const deck = (g.deck ??= { mode: 0, next: 0 })
+      deck.mode = n
+      deck.next = g.time
+      mark()
+      void save()
+      return show()
+    }
+    case 'goZone':
+      Campus.focusZone(n)
+      return close()
+    case 'camera':
+      Campus.adjustZoom(n)
+      return show()
     case 'resumeOld': {
       if (originalSlot < 0) return
       await loadSlot(originalSlot)
@@ -1754,8 +1981,15 @@ async function action(command: string) {
       return show()
     case 'reschedule':
       return changed(M.shiftBooking(g, v), 'guest:' + n)
-    case 'book':
+    case 'book': {
+      const room = M.getRoom(g, m)
+      if (v.online && !v.booked && M.free(g, room, v) && !M.acceptsQuote(g, room, v))
+        return open('counter:' + n + ':' + m, true)
       return changed(M.book(g, v, m), 'booking:' + v.due)
+    }
+    case 'agree':
+      if (dialog !== 'counter:' + n + ':' + m) return
+      return changed(M.book(g, v, m, M.counterRate(g, M.getRoom(g, m), v)), 'booking:' + v.due)
     case 'decline':
       M.decline(g, v)
       return changed('', v.online && !v.booked ? 'booking:' + v.due : '')
@@ -1763,12 +1997,13 @@ async function action(command: string) {
       const b = X.blocker(g)!,
         choice = b?.issue
       if (dialog !== 'issue' || !choice) return
-      X.remote(g, b, () => M.answer(b, !!n))
+      const reoffer = n === 2 && choice.type === 'offer'
+      X.remote(g, b, () => M.answer(b, !!n, reoffer))
       if (g.growth) {
         g.folded = true
         g.decisionHold = true
       }
-      if (n && choice?.type === 'other') {
+      if (n && (choice.type === 'other' || reoffer)) {
         if (g !== b) X.switchView(g, X.branchId(b))
         return changed('', 'guest:' + choice.id)
       }
@@ -1902,8 +2137,10 @@ function workerHits() {
 $('app').addEventListener('click', (e) => {
   const target = e.target as Element
   const button = target.closest<HTMLButtonElement>('[data-act]')
-  if (button && !button.disabled) void send(button.dataset.act!)
-  else if (target.id === 'veil' && loaded) void send('close')
+  if (button && !button.disabled) {
+    const act = button.dataset.act!
+    void send(g.growth && !g.office && button.closest('nav') ? 'dashboard:' + act : act)
+  } else if (target.id === 'veil' && loaded) void send('close')
   else if (waiting && !dialog && loaded) {
     waiting = false
     render()

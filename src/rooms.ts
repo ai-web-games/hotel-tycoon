@@ -84,7 +84,7 @@ function editor(g: Game) {
         .map((p) => p.kind)
         .sort()
         .join(',')
-  const newPrice = old && old.layout?.type !== 6 ? cash(X.estimate(old)) + ' → ' : ''
+  const newPrice = old && old.layout?.type !== 6 ? cash(X.estimate(old, g)) + ' → ' : ''
   let out =
     '<div class="spaceEditor"><p>' +
     sizes[draft.span!] +
@@ -114,6 +114,7 @@ function editor(g: Game) {
     cash(q.shopping) +
     ' · งานช่าง ' +
     cash(q.construction) +
+    (quick ? '' : '<br>ช่างทำงาน ' + M.contractorHours + ' · งานค้างทำต่อวันถัดไป') +
     '</div>'
   out += button(
     (quick ? 'ติดตั้งทันที' : old?.stay ? 'รอเช็กเอาต์แล้วติดตั้ง' : 'ยืนยันเข้าคิวช่าง') +

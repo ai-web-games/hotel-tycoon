@@ -81,7 +81,12 @@ function pricing(g: Game) {
         row(
           'ห้อง ' + r.no + ' · ขาย ' + cash(C.rate(g, r)),
           'room:' + r.no,
-          'ฐาน ' + cash(r.rate) + ' · แนะนำ ' + cash(C.recommended(g, r)) + (r.custom ? ' · ตั้งเอง' : ''),
+          'ฐาน ' +
+            cash(r.rate) +
+            ' · ตามฤดู ' +
+            cash(C.recommended(g, r)) +
+            (r.custom ? ' · ตั้งเอง' : '') +
+            (g.growth ? ' · ประเมิน ' + cash(X.estimate(r, g)) : ''),
         ),
       )
       .join('') +

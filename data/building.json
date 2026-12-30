@@ -44,6 +44,7 @@
     2,
     2
   ],
+  "stairsX": 342,
   "elevatorX": 369,
   "travelScale": 3.5,
   "doorsMinutes": 0.7

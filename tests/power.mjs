@@ -69,12 +69,24 @@ try {
   assert.deepEqual(await timers(), [rules.display.saverIntervalMs])
   await tap('service', 'guest:1', 'offer:1:301', 'serve:1:301:1')
   await page.waitForSelector('#actor0 .walking')
+  const staticPose = () =>
+    page
+      .locator('#actor0 .walking')
+      .first()
+      .evaluate((el) =>
+        ['.leg0', '.leg1', '.torso'].every((selector) => {
+          const style = getComputedStyle(el.querySelector(selector))
+          return style.animationName === 'none' && style.transform === 'none'
+        }),
+      )
+  assert.ok(await staticPose())
   const actor = page.locator('#actor0')
   const position = await actor.getAttribute('transform')
   await page.waitForFunction(
     (previous) => document.querySelector('#actor0').getAttribute('transform') !== previous,
     position,
   )
+  assert.ok(await staticPose())
   assert.equal(await running(), 0)
   await tap('pause')
   assert.deepEqual(await timers(), [])

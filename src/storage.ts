@@ -1,8 +1,9 @@
+import { terrace as roof } from '../data/scene.json'
 import * as Grounds from './grounds'
 import * as C from './calendar'
 import * as B from './business'
 import { validPerson } from './identity'
-import { allJobs, day, numbers as original, roomLights, type Game } from './game'
+import { allJobs, contractorMinutes, day, numbers as original, roomLights, type Game } from './game'
 import * as X from './world'
 import * as T from './team'
 import { faces, goals, rules, formatLimits } from './data'
@@ -36,6 +37,47 @@ export function unpack(raw: unknown, child = false) {
   assert((p.schema === 4) === !!s.growth)
   if (s.growth) {
     assert(s.calendar && (child || s.company?.market))
+    if (s.deck !== undefined) {
+      assert(s.deck && integer(s.deck.mode, roof.activities.length + 1) && num(s.deck.next))
+      const v = s.deck.visit
+      if (v !== undefined) {
+        assert(
+          v && ['up', 'stay', 'down'].includes(v.stage) && integer(v.activity, roof.activities.length - 1),
+        )
+        assert(
+          num(v.start, 0, s.time) &&
+            integer(v.floor, formatLimits.floors + 1) &&
+            v.floor >= 4 &&
+            num(v.factor, 0, 100),
+        )
+        const stay = s.rooms.find((r) => r.no === v.room)?.stay
+        assert(stay && v.guest === stay.id && integer(v.people, Math.min(2, stay.people)) && v.people > 0)
+      }
+    }
+    if (s.pickups !== undefined) {
+      assert(Array.isArray(s.pickups) && s.pickups.length <= formatLimits.floors * 5)
+      for (const p of s.pickups) {
+        assert(
+          p &&
+            integer(p.id) &&
+            integer(p.face, faces.length - 1) &&
+            integer(p.people, formatLimits.guests) &&
+            p.people > 0,
+        )
+        assert(
+          num(p.start, 0, s.time) &&
+            num(p.factor, 0, 100) &&
+            typeof p.taxi === 'boolean' &&
+            num(p.stop, 0, 390),
+        )
+        assert(
+          Array.isArray(p.from) &&
+            num(p.from[0], 0, 390) &&
+            num(p.from[1], 461 - (formatLimits.floors - 1) * 128, 461) &&
+            Number.isInteger((461 - p.from[1]) / 128),
+        )
+      }
+    }
     assert(Grounds.valid(s))
     for (const flag of [s.folded, s.decisionHold]) assert(flag === undefined || typeof flag === 'boolean')
     assert(s.ownerMode === undefined || integer(s.ownerMode, 2))
@@ -43,7 +85,7 @@ export function unpack(raw: unknown, child = false) {
       if (ride) {
         assert(num(ride.depart) && num(ride.end) && ride.end > ride.depart)
         for (const y of [ride.from, ride.to])
-          assert(num(y, 461 - (formatLimits.floors - 1) * 128, 461) && Number.isInteger((461 - y) / 128))
+          assert(num(y, 461 - formatLimits.floors * 128, 461) && Number.isInteger((461 - y) / 128))
       }
     for (const c of [s.crew, ...(s.extras ?? [])])
       if (c) {
@@ -132,6 +174,13 @@ export function unpack(raw: unknown, child = false) {
           !s.rooms.find((r) => r.no === to)?.stay &&
           !s.guests.some((v) => v.room === to),
       )
+  }
+  for (const c of [s.crew, ...(s.extras ?? [])]) {
+    if (!c) continue
+    assert(num(c.started, 0, s.time))
+    const pausedMinutes = Math.max(0, s.time - c.started - contractorMinutes(c.started, s.time))
+    if (c.credit === undefined) c.credit = pausedMinutes
+    assert(num(c.credit, 0, pausedMinutes + 1e-6))
   }
   if (s.bookingUpdates === undefined) s.bookingUpdates = []
   assert(Array.isArray(s.bookingUpdates) && s.bookingUpdates.length <= formatLimits.history)

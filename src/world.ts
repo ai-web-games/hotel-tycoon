@@ -1,3 +1,4 @@
+import { benefits } from './amenities'
 import * as B from './business'
 import * as C from './calendar'
 import { guestName } from './identity'
@@ -302,16 +303,21 @@ export function recordGuest(g: Game, v: Guest) {
   const s = state(g)
   if (v.returning || (!v.names && s.visits.includes(v.face))) s.returning++
   else if (!s.visits.includes(v.face)) s.visits.push(v.face)
-  s.stars += Math.max(
-    1,
-    Math.min(5, E.baseStars + Math.round((M.estimate(M.getRoom(g, v.room)) - v.rate) / E.bahtPerStar)),
-  )
+  const r = M.getRoom(g, v.room)
+  const perks = benefits(g)
+  const base = baseEstimate(r)
+  const fair = adjusted(base, perks.priceAt(floorNo(r.no)))
+  // The premium justifies a higher asking price. Don't also count it as a discount.
+  const difference = v.rate < base ? base - v.rate : Math.min(0, fair - v.rate)
+  const review = E.baseStars + Math.round(difference / E.bahtPerStar) + perks.review
+  s.stars = Math.round((s.stars + Math.max(1, Math.min(5, review))) * 100) / 100
 }
 export function goals(g: Game) {
   const all = branches(g)
   const sum = (f: (b: Game) => number) => all.reduce((a, b) => a + f(b), 0)
   const history = g.company?.history ?? []
-  const reviews = sum((b) => b.site?.stars || 0) + history.reduce((a, b) => a + b.stars, 0),
+  const reviews =
+      Math.round((sum((b) => b.site?.stars || 0) + history.reduce((a, b) => a + b.stars, 0)) * 100) / 100,
     visits = sum((b) => b.all.guests) + history.reduce((a, b) => a + b.visits, 0)
   return [
     { ...rewards[0], value: visits },
@@ -336,7 +342,7 @@ export function goals(g: Game) {
         g.money +
         sum(
           (b) =>
-            b.rooms.reduce((v, r) => v + estimate(r) * E.valuePerRoomRate, 0) +
+            b.rooms.reduce((v, r) => v + estimate(r, b) * E.valuePerRoomRate, 0) +
             (b.site?.inventory ?? []).reduce((v, p) => v + receipt(p), 0),
         ),
     },
@@ -364,7 +370,8 @@ export function hireCrew(g: Game, n: number) {
 }
 export function advanceExtras(g: Game) {
   for (const c of g.extras ?? []) {
-    if (g.time < M.workStart(c) + (c.to ? duration(g, c.to) : 0)) continue
+    if (M.crewElapsed(g.time, c) < (c.to ? duration(g, c.to) : 0) && (c.to || M.contractorsOnDuty(g.time)))
+      continue
     if (!c.to) {
       g.extras = g.extras!.filter((e) => e !== c)
       continue
@@ -407,7 +414,7 @@ export function preset(type: number, wide: boolean): Layout {
     })),
   }
 }
-export function estimate(r: Room) {
+function baseEstimate(r: Room) {
   const l = r.layout
   if (!l)
     return (
@@ -426,6 +433,14 @@ export function estimate(r: Room) {
         E.rateRounding,
     ) * E.rateRounding
   )
+}
+function adjusted(base: number, percent: number) {
+  if (!percent) return base
+  return Math.round((base * (100 + percent)) / (100 * E.rateRounding)) * E.rateRounding
+}
+export function estimate(r: Room, g?: Game) {
+  const base = baseEstimate(r)
+  return g?.growth && base ? adjusted(base, benefits(g).priceAt(floorNo(r.no))) : base
 }
 function existingItems(r?: Room) {
   if (!r) return []
@@ -469,7 +484,7 @@ export function quote(g: Game, n: number, l: Layout) {
     construction,
     cost,
     pool,
-    estimated: estimate({ no: n, layout, upgraded: old?.upgraded ?? false } as Room),
+    estimated: estimate({ no: n, layout, upgraded: old?.upgraded ?? false } as Room, g),
     minutes:
       (floor ? E.newFloorMinutes : 0) +
       (l.type === 6 ? 0 : old && old.layout?.type !== 6 ? E.refitMinutes : E.newRoomMinutes),
@@ -602,7 +617,7 @@ export function finishBuild(g: Game, r: Room) {
   }
   s.inventory.push(...old)
   r.layout = o.layout
-  if (!r.custom) r.rate = clampRate(estimate(r) || E.defaultRate)
+  if (!r.custom) r.rate = clampRate(estimate(r, g) || E.defaultRate)
   delete r.build
   if (g.business) g.business.vacated = g.business.vacated.filter((n) => n !== r.no)
 }
@@ -871,6 +886,7 @@ export function afterWalk(g: Game, v: Guest) {
     )
   else notice(g, 1, 'มีแขกกลางคืนที่เคาน์เตอร์')
 }
+export const discountRoom = (g: Game, v: Guest) => M.allowed(g, v).sort((a, b) => a.rate - b.rate)[0]
 export function answer(g: Game, yes: boolean) {
   const p = g.pending?.shift()
   if (!p) return
@@ -895,7 +911,7 @@ export function answer(g: Game, yes: boolean) {
   if (kind === 'discount' && v) {
     if (!yes) M.decline(g, v)
     else {
-      const r = M.allowed(g, v).sort((a, b) => a.rate - b.rate)[0]
+      const r = discountRoom(g, v)
       if (r) {
         M.book(g, v, r.no, v.budget)
       }
@@ -1047,6 +1063,10 @@ export function validate(g: Game) {
     )
       return false
     if (
+      !Number.isFinite(s.stars) ||
+      s.stars < 0 ||
+      s.stars > 1e9 ||
+      Math.round(s.stars * 100) / 100 !== s.stars ||
       ![
         s.day,
         s.budget,
@@ -1060,7 +1080,6 @@ export function validate(g: Game) {
         s.fullPolicy,
         s.shiftStart,
         s.shiftEnd,
-        s.stars,
         s.returning,
         ...s.visits,
       ].every((n) => int(n))

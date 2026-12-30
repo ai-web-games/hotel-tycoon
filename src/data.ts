@@ -8,7 +8,10 @@ import guests from '../data/guests.json'
 import staff from '../data/staff.json'
 import economy from '../data/economy.json'
 import market from '../data/market.json'
+import amenities from '../data/amenities.json'
+import { segments } from './amenities'
 import grounds from '../data/grounds.json'
+import scene from '../data/scene.json'
 import building from '../data/building.json'
 import goalData from '../data/goals.json'
 
@@ -92,6 +95,17 @@ function validateSettings({ rules, economy: e, guests: g, staff: t }: typeof tab
       inRange(c.nightMinute, c.sunsetMinute, 1439) &&
       inRange(c.checkoutMinute, 0, 1439),
     'rules.clock · นาทีของวัน',
+  )
+  check(
+    inRange(rules.clock.contractorStart, 0, 23) &&
+      inRange(rules.clock.contractorEnd, rules.clock.contractorStart + 1, 24),
+    'rules.clock.contractor',
+  )
+  fields(g.sleep, 'guests.sleep', 'bedStart riseStart window bedStep riseStep')
+  check(
+    g.sleep.bedStart + 2 * g.sleep.window <= 1440 &&
+      g.sleep.riseStart + 2 * g.sleep.window < g.sleep.bedStart,
+    'guests.sleep windows',
   )
   fields(start, 'rules.start', 'linen dirtyLinen kits nextWalk', nonnegative)
   check(
@@ -413,7 +427,13 @@ export function readTables(source: typeof tables) {
           times.every((t) => nonnegative(t) && t < 1440),
       ) &&
       personalities.length === 4 &&
-      personalities.every((v) => positive(v.patience) && typeof v.flexible === 'boolean') &&
+      personalities.every(
+        (v) =>
+          positive(v.patience) &&
+          typeof v.flexible === 'boolean' &&
+          inRange(v.extraBudgetPct, 0, 100) &&
+          inRange(v.extraValuePct, 0, 100),
+      ) &&
       nonnegative(guests.maxRescheduleDays) &&
       [
         guests.confirmedWait,
@@ -512,7 +532,26 @@ export function validateManagement(c = calendar, b = business, pools = names) {
 }
 validateManagement()
 
-export function validateGrowth(grid = building, area = grounds, company = market) {
+export function validateGrowth(grid = building, area = grounds, company = market, perks = amenities) {
+  const { dialogue, terrace, street } = scene
+  fields(dialogue, 'scene.dialogue', 'lineMinutes gapMinutes')
+  for (const pairs of [dialogue.desk, dialogue.team, dialogue.guests, dialogue.roof])
+    check(
+      pairs.length > 0 && pairs.every((pair) => pair.length === 2 && pair.every(labelOK)),
+      'scene.dialogue',
+    )
+  fields(terrace, 'scene.terrace', 'scanMinutes activityMinutes breakMinutes')
+  check(
+    terrace.openHour >= 6 &&
+      terrace.closeHour <= 24 &&
+      terrace.openHour < terrace.closeHour &&
+      terrace.activities.length > 0 &&
+      terrace.activities.every((a) => ['tea', 'read', 'photo', 'stretch', 'window'].includes(a)),
+    'scene.terrace',
+  )
+  fields(street, 'scene.street', 'approach boarding driveAway')
+  check(inRange(street.taxiPercent, 0, 100) && street.pedestrianStartX < 0, 'scene.street')
+  check(grid.stairsX > 260 && grid.stairsX < 350, 'building.stairsX')
   // Five positions are encoded by both the scene and schema 4.
   check(grid.cells === 5 && grid.widths.join() === '1,2,3,5', 'building.widths')
   check(
@@ -559,6 +598,51 @@ export function validateGrowth(grid = building, area = grounds, company = market
       ),
     'grounds.services',
   )
+  const percent = (v: number) => inRange(v, 0, 100)
+  check(
+    area.shifts.length === 2 &&
+      area.shifts.every((t) => inRange(t, 0, 23)) &&
+      area.shifts[1] - area.shifts[0] === 12 &&
+      area.shiftHours === 13,
+    'grounds.shifts',
+  )
+  check(
+    area.upgrades.length > 0 &&
+      area.upgrades.every(
+        (u, i) =>
+          positive(u.minutes) &&
+          positive(u.costPercent) &&
+          u.addedCapacity > (area.upgrades[i - 1]?.addedCapacity ?? 0) &&
+          u.speedPercent > (area.upgrades[i - 1]?.speedPercent ?? 100),
+      ),
+    'grounds.upgrades',
+  )
+  fields(area.demolition, 'grounds.demolition', 'minutes costPercent')
+  fields(perks.perUpgrade, 'amenities.perUpgrade', 'review price walkIn online', percent)
+  fields(perks.caps, 'amenities.caps', 'review price walkIn online', percent)
+  fields(perks.caps, 'amenities.caps', 'weight', positive)
+  fields(perks, 'amenities', 'outsiderEvery premiumBudget longStayNights')
+  check(
+    perks.services.length === area.services.length &&
+      perks.services.every(
+        (s, i) => s.kind === i && (s.outsiderEvery === undefined || positive(s.outsiderEvery)),
+      ),
+    'amenities.services',
+  )
+  check(
+    perks.lifts.length === area.lifts.length &&
+      perks.lifts.every((l, i) => l.level === i + 1 && percent(l.perFloor)),
+    'amenities.lifts',
+  )
+  for (const b of [...perks.services, ...perks.lifts]) {
+    fields(b, 'amenities', 'review price walkIn online', percent)
+    check(
+      b.mix &&
+        Object.keys(b.mix).length > 0 &&
+        Object.entries(b.mix).every(([key, n]) => Object.hasOwn(segments, key) && nonnegative(n)),
+      'amenities.mix',
+    )
+  }
   check(
     positive(company.rotationDays) && company.tiers.length === 3 && company.tiers.every((t) => t.length),
     'market.tiers',

@@ -53,6 +53,12 @@
       "name": "ทีวี",
       "price": 540,
       "seats": 0
+    },
+    {
+      "id": 9,
+      "name": "แอร์",
+      "price": 1200,
+      "seats": 0
     }
   ],
   "rooms": [

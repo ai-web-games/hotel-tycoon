@@ -191,6 +191,7 @@ function preview(g: Game, n: number) {
     stat('ซื้อของเพิ่ม ' + (draft.items.length - q.used.length) + ' ชิ้น', cash(q.shopping)) +
     (draft.type <= 2 ? stat('รองรับผู้เข้าพัก', X.layoutCapacity(draft) + ' คน') : '') +
     summary(g, n) +
+    stat('เวลาช่าง', M.contractorHours) +
     stat('เวลาทำงานของช่าง', q.minutes + ' นาที') +
     stat('เงินหลังยืนยัน', cash(g.money - q.cost)) +
     btn('ยืนยันเข้าคิวช่าง · ' + cash(q.cost), 'x:order:' + n, g.money < q.cost) +
@@ -483,7 +484,8 @@ export function panel(g: Game, cmd: string): [string, string] {
     case 'crew':
       return [
         'ช่างเสริม · ห้อง ' + n,
-        stat('เวลาทำงาน', X.duration(g, n) + ' นาที') +
+        stat('เวลาช่าง', M.contractorHours) +
+          stat('เวลาทำงาน', X.duration(g, n) + ' นาที') +
           stat('ไม่ต้องรอคิวก่อนหน้า', g.renovations.indexOf(n) + ' งาน') +
           stat('เงินหลังจ้าง', cash(g.money - E.additionalCrew)) +
           btn(
@@ -574,7 +576,7 @@ export function panel(g: Game, cmd: string): [string, string] {
       return [
         'ความสำเร็จ',
         stat('ทีมพอใจ', T.satisfaction(g) + '%') +
-          stat('คะแนนรีวิวสาขา', g.all.guests ? (s.stars / g.all.guests).toFixed(1) + ' / 5' : '–') +
+          stat('คะแนนรีวิวสาขา', g.all.guests ? (s.stars / g.all.guests).toFixed(2) + ' / 5' : '–') +
           p('แตะเพื่อติดตามหลายเป้าหมาย รับเงินและดอกไม้ประดับโรงแรมเมื่อทำสำเร็จ') +
           X.goals(g)
             .map((v, i) =>

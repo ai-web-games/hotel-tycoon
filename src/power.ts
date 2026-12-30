@@ -35,6 +35,6 @@ export function toggle() {
 export function pose(now: number) {
   if (!saving || reducedMotion.matches) return
   const alternate = Math.floor(now / display.poseIntervalMs) % 2 === 1
-  for (const actor of document.querySelectorAll(':is(#inn,#campus) :is(.walking,.clean,.repair)'))
+  for (const actor of document.querySelectorAll(':is(#inn,#campus) :is(.clean,.repair)'))
     actor.classList.toggle('alternate', alternate)
 }

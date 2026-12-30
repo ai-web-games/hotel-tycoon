@@ -276,35 +276,72 @@ const counter = group(
     `<g id="pc">${rect(237, -68, 31, 21, trim, 2) + rect(239, -66, 27, 16, '#67bcba', 1) + rect(248, -48, 8, 5, trim)}</g>`,
 )
 
-function roof() {
-  const tile =
-    path('M0 0Q10-7 20 0L22 15 Q11 8-1 15Z', 'url(#tile)', '#aa492d', 0.8) +
-    path('M1 2Q11-4 19 1', 'none', '#ffb477', 1.8)
-  return (
-    path('M35 32H355L388 94H1Z', '#a2472e') +
+// Keep the terrace within the outer walls, also when the lift adds a bay.
+export function terrace(end: number) {
+  const half = (end - 14) / 2
+  const chair =
+    path('M-75-2l6-12h42l6 12M-68-14l-11-18', 'none', wood, 4) +
+    path('M-77-31l12 16h41', 'none', '#ffc478', 5) +
+    path('M-76-33l12 15h40', 'none', '#16797a', 7) +
+    path('M-76-35l13 15h39', 'none', '#8ee6c8', 4) +
+    group(-70, -30, rect(-7, -3, 14, 7, cream, 3), 'rotate(48)')
+  const edge =
+    rect(-109, -60, 4, 59, amber, 2) +
+    circ(-107, -60, 4, sun) +
+    path('M-107-57Q-78-33-37-53', 'none', trim, 1.6) +
+    many(5, (i) => {
+      const t = (i + 0.5) / 5
+      return group(
+        -107 + 58 * t + 12 * t * t,
+        -57 + 48 * t - 44 * t * t,
+        rect(-1, 0, 2, 4, trim) + circ(0, 5, 8, 'url(#glow)') + circ(0, 5, 2.6, '#fff1a8'),
+      )
+    }) +
+    chair +
+    pot(-103, -3, 0.88) +
+    flower(-111, -26, 0.56) +
+    flower(-100, -22, 0.45, cream)
+  const umbrella =
+    rect(-2, -56, 4, 51, amber, 1) +
+    path('M-52-43Q-34-64 0-66Q34-64 52-43Z', '#e75e40', '#ae5035', 1) +
+    path('M-31-43Q-22-63 0-66Q22-63 31-43Z', cream) +
+    path('M-10-43Q-8-63 0-66Q8-63 10-43Z', '#ff7551') +
     many(5, (i) =>
-      group(
-        35 - i * 7,
-        37 + i * 11,
-        many(16 + i, (j) => group(j * 20, 0, tile)),
-        `scale(${(320 + i * 14) / (320 + i * 20)} 1)`,
-      ),
+      group(-52 + i * 20.8, -44, path('M0 0H20.8V3Q10.4 12 0 3Z', i % 2 ? '#ffecb8' : '#d94f36')),
     ) +
-    many(16, (i) => rect(34 + i * 20, 30, 22, 8, 'url(#tile)', 3)) +
-    path('M94 76L195 3L296 76Z', trim, wood, 2) +
-    path('M129 71L195 23L261 71Z', 'url(#wall)', '#327970', 5) +
-    path('M180 67A15 15 0 0 1 210 67Z', sun, '#dc812b', 1) +
-    many(9, (i) => group(195, 67, rect(-1.6, -28, 3.2, 9, sun, 1.6), `rotate(${i * 20 - 80})`)) +
-    many(2, (i) =>
-      group(
-        195,
-        8,
-        many(9, (j) => rect(j * 13, -6, 15, 12, 'url(#tile)', 2)),
-        `scale(${i ? 1 : -1} 1) rotate(35)`,
-      ),
+    circ(0, -67, 3, sun) +
+    rect(-11, -4, 22, 4, wood, 2) +
+    rect(-14, -18, 28, 4, amber, 2) +
+    path('M6-24H12L11-18H7Z', '#ff852d', cream, 1) +
+    path('M9-22L12-29H15', 'none', '#318c83', 1.6)
+  return (
+    `<g class="terrace" pointer-events="none">` +
+    group(
+      14 + half,
+      91,
+      rect(-half, -12, 2 * half, 12, 'url(#plank)') +
+        rect(-half + 4, -27, 2 * half - 8, 15, '#8ee9dc85') +
+        many(11, (i) => rect(-half + 4 + (i * (2 * half - 11)) / 10, -27, 3, 16, trim)) +
+        rect(-half + 2, -30, 2 * half - 4, 4, amber, 2) +
+        rect(-half + 2, -30, 2 * half - 4, 1, '#ffdc92') +
+        edge +
+        group(0, 0, edge, 'scale(-1 1)') +
+        umbrella +
+        many(2, (i) =>
+          group(
+            i ? half - 21 : 21 - half,
+            0,
+            brush(0, -6, 0.49) +
+              flower(-6, -14, 0.54) +
+              flower(6, -15, 0.4, cream) +
+              rect(-18, -9, 36, 9, beam, 2) +
+              rect(-19, -10, 38, 3, wheat, 1),
+          ),
+        ) +
+        rect(-half - 3, -3, 2 * half + 6, 5, amber, 1) +
+        rect(-half - 3, -4, 2 * half + 6, 2, '#ffde96', 1),
     ) +
-    circ(195, 9, 8, '#ac4e31') +
-    circ(195, 7, 6, '#f88d56')
+    '</g>'
   )
 }
 function crossbar(y: number, end = 374) {
@@ -330,7 +367,6 @@ const gradients =
   grad('moonshade', ['#101d48', '#1e3560', '#152143']) +
   grad('wall', ['#c1814f', '#ffdc99', '#ffe4b3', '#edb776']) +
   grad('jade', ['#123f40', '#33756a', '#235a52', '#113f41'], true) +
-  grad('tile', ['#ffb273', '#de663d', '#b44c2b', '#f28a4a']) +
   grad('wood', ['#e5a35a', '#b56132', '#92442a']) +
   grad('view', ['#71cce3', '#d3f5ec', '#ffdd9b']) +
   grad('gold', ['#ffe994', '#ffc331', '#de7720']) +
@@ -340,7 +376,7 @@ const gradients =
   <pattern id="cane" patternUnits="userSpaceOnUse" width="4" height="4"><rect width="4" height="4" fill="#efad58"/><path d="M0 0L4 4M0 4L4 0" stroke="#bb6a30" stroke-width=".7"/></pattern>
   <pattern id="plank" patternUnits="userSpaceOnUse" width="42" height="8"><rect width="42" height="8" fill="#ce8144"/><path d="M0 0H42M0 4H42M16 0V4M32 4V8" stroke="#99522d" stroke-width=".7"/></pattern>`
 
-export { stairs, lobby, roof, counter, crossbar, windowPane, hanging, palm, bed, gradients }
+export { stairs, lobby, counter, crossbar, windowPane, hanging, bed, gradients }
 export const building = `<svg id="inn" viewBox="0 0 390 500" preserveAspectRatio="none" aria-hidden="true">
 <defs>${gradients}</defs>
 <g class="night-window">${many(26, (i) => circ((i * 73) % 390, (i * 41) % 70, i % 4 ? 0.75 : 1.25, '#fff5d5'))}</g>
@@ -367,7 +403,7 @@ ${many(3, (i) =>
 ${lobby() + group(346, 461, rect(-16, -76, 33, 76, wood, 3) + rect(-13, -72, 27, 72, trim, 2) + rect(-10, -69, 21, 66, '#347571', 2) + rect(-9, -66, 19, 16, '#194944', 2) + many(3, (i) => rect(-7, -63 + i * 5, 15, 1.8, '#448982')) + circ(7, -32, 2, sun)) + stairs(0) + stairs(1) + crossbar(205, 306) + crossbar(333, 261) + crossbar(461, 373)}
 ${rect(11, 470, 366, 10, '#d4a36d', 4) + rect(9, 469, 371, 4, '#ffe2ad', 2)}
 ${many(10, (i) => rect(15 + i * 38, 483 + (i % 2) * 3, 35, 8, '#fff4d0bb', 4))}
-<g id="upper"></g><g id="cap">${crossbar(91, 386) + rect(3, 91, 384, 8, beam, 2) + roof()}
+<g id="upper"></g><g id="cap">${crossbar(91, 386) + rect(3, 91, 384, 8, beam, 2) + terrace(376)}
 ${many(10, (i) => brush(15 + (i % 2) * 4, 120 + i * 14, 0.52) + flower(10 + (i % 3) * 6, 113 + i * 15, 0.73))}
 ${many(6, (i) => brush(19 + i * 13, 104 - i * 3, 0.59) + flower(20 + i * 13, 92 - i * 3, 0.88, i % 2 ? '#ff656c' : '#ff8f81'))}</g>
 ${brush(24, 473, 1.67) + brush(359, 490, 1.55) + flower(28, 446, 1.3) + flower(11, 471, 1.1) + flower(58, 478, 1) + flower(344, 468, 0.95, cream) + flower(361, 461, 0.9, cream)}
@@ -447,11 +483,11 @@ function contractorGear(id: number, action: string) {
 }
 function drawCrew(g: Game, crew: Crew | null = g.crew, id = 'contractors') {
   const el = document.getElementById(id)!
-  if (!crew) {
+  const positions = crewPositions(g, crew)
+  if (!crew || !positions.length) {
     if (el.hasChildNodes()) display(el.id, '', '')
     return
   }
-  const positions = crewPositions(g, crew)
   const actions = positions.map((p) => (p.working ? 'repair' : p.walking ? 'walking' : ''))
   const key = crew.to + ':' + actions.join('-')
   if (el.dataset.draw !== key) {
@@ -484,6 +520,13 @@ function drawCrew(g: Game, crew: Crew | null = g.crew, id = 'contractors') {
 }
 function pastimes(activity: string, c: string) {
   const arm = (a: string) => path(a, 'none', c, 5)
+  if (activity === 'read')
+    return (
+      path('M-7-33L6-29L19-33L18-21L6-18L-6-21Z', '#247f7c', '#f4d698', 1.35) +
+      path('M6-29V-19', 'none', '#fff1c1') +
+      circ(-6, -26, 3, c) +
+      circ(17, -26, 3, c)
+    )
   if (activity === 'photo')
     return (
       '<g class="camera">' +
@@ -591,28 +634,6 @@ function display(id: string, content: string, key: string) {
     e.dataset.draw = key
   }
 }
-// Both the bed art and the sleeping pose are anchored to the headboard.
-function sleeper(face: number, owner: boolean, room: number) {
-  const blanket = room === 201 ? '#62a58a' : room === 302 ? '#d47e6b' : '#568e92'
-  return group(
-    0,
-    0,
-    path('M9-18 Q7-33 21-33 H32 Q40-33 43-18Z', '#fff9e5', '#be8c65') +
-      '<g class="breathing">' +
-      path('M25-20 Q28-35 46-29 L64-25 V-18Z', owner ? trim : shirts[face % 6]) +
-      group(22, -30, group(0, 50, head(face, owner, true)), 'rotate(-39) scale(.78)') +
-      path('M30-27 Q43-36 62-28 Q78-28 80-17 V-6 H32Z', blanket, '#36505c', 0.7) +
-      path('M32-24Q55-34 78-20', 'none', '#ffffff55', 1.5) +
-      path('M31-26Q36-31 41-30L39-6H32Z', '#fff1ce') +
-      path('M34-21L35-7M66-21L70-10', 'none', '#35596566', 1) +
-      circ(34, -26, 3.6, skin[face % 4]) +
-      '</g>' +
-      '<g class="dream">' +
-      path('M33-44h5l-5 6h5 M42-55h8l-8 9h8', 'none', '#18506b', 3.6) +
-      path('M33-44h5l-5 6h5 M42-55h8l-8 9h8', 'none', '#fffad8', 1.7) +
-      '</g>',
-  )
-}
 function reader(face: number, action = 'read') {
   const c = skin[face % 4]
   return (
@@ -622,12 +643,7 @@ function reader(face: number, action = 'read') {
     rect(-9, -25, 19, 10, '#bb704c', 3) +
     rect(-10, -39, 21, 19, shirts[face % 6], 5) +
     group(0, -1, head(face, false), 'rotate(6 0 -37)') +
-    (action === 'read'
-      ? path('M-7-33L6-29L19-33L18-21L6-18L-6-21Z', '#247f7c', '#f4d698', 1.35) +
-        path('M6-29V-19', 'none', '#fff1c1') +
-        circ(-6, -26, 3, c) +
-        circ(17, -26, 3, c)
-      : pastimes(action, c))
+    pastimes(action, c)
   )
 }
 type Group = { face: number; people?: number }
@@ -651,35 +667,6 @@ function atReception(v: Group, walking = false, dir = 1) {
     ),
   )
 }
-function sleepingGroup(v: Guest, room: number) {
-  const count = partySize(v)
-  const family = count === 3
-  const blanket = room === 201 ? '#62a58a' : room === 302 ? '#d47e6b' : '#568e92'
-  const pillows = rect(6, -42, 74, 29, cream, 10)
-  const faces = many(partySize(v), (i) => {
-    const x = count > 3 ? 43 + (i - (count - 1) / 2) * (72 / count) : family ? [19, 67, 43][i] : 28 + i * 32
-    const face = memberFace(v, i)
-    return group(
-      x,
-      i >= 2 ? -26 : -30,
-      rect(-9, 7, 18, 11, shirts[face % 6], 6) + group(0, 50, head(face, false, true)),
-      `rotate(${i === 1 ? 8 : -8}) scale(${(i >= 2 ? 0.56 : family ? 0.72 : 0.8) * groupScale(count)})`,
-    )
-  })
-  return (
-    pillows +
-    '<g class="breathing">' +
-    faces +
-    path('M4-21Q21-25 39-19Q60-24 82-22V-5H4Z', blanket, wood, 0.7) +
-    path('M6-20Q21-24 39-18Q60-23 80-21', 'none', cream, 3.6) +
-    many(5, (i) => circ(13 + i * 15, -12, 1.7, '#fff2cd88')) +
-    '</g>' +
-    '<g class="dream">' +
-    path('M31-46h5l-5 6h5 M40-57h8l-8 9h8', 'none', '#254158', 3.6) +
-    path('M31-46h5l-5 6h5 M40-57h8l-8 9h8', 'none', cream, 1.7) +
-    '</g>'
-  )
-}
 function drawRoom(g: Game, r: Room) {
   const { pose, position, direction, lit, resting, present, routines } = roomScene(g, r)
   const suite = document.getElementById('suite' + r.no)!
@@ -700,9 +687,8 @@ function drawRoom(g: Game, r: Room) {
   const y = desks[r.no][1]
   if (node.dataset.draw !== key) {
     let figure = ''
-    if (face !== undefined) {
-      if (pose === 'sleep') figure = size > 1 ? sleepingGroup(r.stay!, r.no) : sleeper(face, resting, r.no)
-      else if (r.stay && routines.length)
+    if (face !== undefined && pose !== 'sleep') {
+      if (r.stay && routines.length)
         figure = routines
           .map((p) => {
             const pic =
@@ -741,12 +727,7 @@ function drawRoom(g: Game, r: Room) {
   }
   const edge = startX + 53 * bedScale
   const x = edge + position * (windowX(r.no) - edge)
-  const t =
-    pose === 'sleep'
-      ? `translate(${startX} ${y - 8}) scale(${bedScale})`
-      : pose === 'read'
-        ? `translate(${edge} ${y - 6})`
-        : `translate(${x} ${y - 4})`
+  const t = pose === 'read' ? `translate(${edge} ${y - 6})` : `translate(${x} ${y - 4})`
   if (node.getAttribute('transform') !== t) node.setAttribute('transform', t)
 }
 
@@ -962,7 +943,17 @@ export function draw(g: Game) {
   if (dot.textContent !== (count ? String(count) : '')) dot.textContent = count ? String(count) : ''
 }
 
+export function airConditioner() {
+  return (
+    rect(1, 2, 40, 14, '#85654e', 4) +
+    rect(1, 0, 40, 14, '#eef7f5', 4) +
+    rect(4, 9, 34, 4, '#82aaa8', 1) +
+    rect(6, 11, 30, 1.5, '#325a60', 1) +
+    circ(35, 4, 1.5, '#25ae89')
+  )
+}
 export function furnitureArt(kind: number) {
+  if (kind === 9) return group(0, 13, airConditioner())
   const shade = rect(3, 35, 37, 4, '#71351430', 3)
   const legs = rect(7, 29, 4, 9, wood, 1) + rect(31, 29, 4, 9, wood, 1)
   const dark = '#763a29',

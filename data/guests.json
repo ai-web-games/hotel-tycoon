@@ -54,28 +54,37 @@
       "id": 0,
       "name": "ชอบต่อรอง",
       "patience": 240,
-      "flexible": true
+      "flexible": true,
+      "extraBudgetPct": 5,
+      "extraValuePct": 0
     },
     {
       "id": 1,
       "name": "ชอบเปรียบเทียบ",
       "patience": 240,
-      "flexible": true
+      "flexible": true,
+      "extraBudgetPct": 10,
+      "extraValuePct": 0
     },
     {
       "id": 2,
       "name": "กำลังรีบ",
       "patience": 210,
-      "flexible": false
+      "flexible": false,
+      "extraBudgetPct": 25,
+      "extraValuePct": 20
     },
     {
       "id": 3,
       "name": "เน้นความคุ้มค่า",
       "patience": 240,
-      "flexible": false
+      "flexible": false,
+      "extraBudgetPct": 12,
+      "extraValuePct": 0
     }
   ],
   "destinations": ["เดินเล่นริมทะเล", "เที่ยวตลาด", "แวะร้านกาแฟ", "ไปท่าเรือ"],
+  "sleep": { "bedStart": 900, "riseStart": 15, "window": 59, "bedStep": 37, "riseStep": 23 },
   "bedtimes": [960, 1000, 930, 960, 945],
   "wakeTimes": [60, 50, 80, 70, 40],
   "maxRescheduleDays": 3,

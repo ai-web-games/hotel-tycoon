@@ -21,6 +21,7 @@ function reload(g: M.Game) {
 test('4: build either an empty floor or a room in one order, charge once, walk up to room 401', () => {
   for (const empty of [true, false]) {
     let g = hotel()
+    M.tick(g, 60)
     if (empty) {
       assert.equal(X.order(g, 401, X.emptyLayout()), '')
       M.tick(g, Math.ceil(M.workStart({ from: 0, to: 401, started: 1 })) + 211)

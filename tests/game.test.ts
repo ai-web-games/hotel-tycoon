@@ -249,7 +249,8 @@ test('sleep and lighting follow the hotel clock, including the 06:00 day boundar
   assert.equal(M.roomScene(g, g.rooms[2]).lit, false)
   room().light = 'on'
   g = copy(g)
-  assert.equal(scene().lit, true)
+  assert.equal(scene().lit, false)
+  assert.equal(room().light, 'on')
   assert.equal(scene().pose, 'sleep')
   assert.equal(M.roomScene(g, g.rooms[2]).lit, false)
   room().light = 'auto'
